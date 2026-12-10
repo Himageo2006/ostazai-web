@@ -1445,6 +1445,10 @@ function _teacherSpeakNow() {
   const t = _teacherState;
   if (!t.playing || t.idx >= t.sentences.length) return;
   _cancelDeviceSpeech();
+  // Skip/back while a line is still being read: silence it first, or it keeps talking
+  // under the new line and then advances the lesson a second time when it ends.
+  _stopTeacherAudio();
+  clearTimeout(t._silentTimer);
   // Board shows the raw line (keeps "x = y", emoji); narration speaks a speech-cleaned version.
   const _raw = cleanForSpeech(t.sentences[t.idx]) || t.sentences[t.idx];
   const isArabic = /[؀-ۿ]/.test(_raw);
@@ -1455,7 +1459,7 @@ function _teacherSpeakNow() {
   const u = v ? new SpeechSynthesisUtterance(_raw) : null;
   const av = document.getElementById('tch-avatar');
   const advance = () => {
-    if (!_teacherState.playing) return;
+    if (!fresh()) return;                 // a line that was skipped or paused must not advance
     _teacherState.idx++;
     if (_teacherState.idx < _teacherState.sentences.length) teacherSpeakCurrent();
     else teacherStop(true);
@@ -1471,7 +1475,16 @@ function _teacherSpeakNow() {
   //   4) Silent timed board-advance — only if nothing can speak
   if (av) av.classList.add('talking');
   _teacher3DGesture(true);
-  const playUrl = (url, onErr, revoke) => {
+  // One line, one voice. A fallback that fires late (the Edge attempt can hang for 8s on
+  // a blocked network) must not start speaking after the student has paused, skipped or
+  // moved on, or it talks over the line that is now playing.
+  const fresh = () => _teacherState === state && state.idx === idxAtStart && state.playing && state._speakToken === token;
+  const playUrl = (url, onErr0, revoke) => {
+    if (!fresh()) { if (revoke) URL.revokeObjectURL(url); return; }
+    _stopTeacherAudio(); _cancelDeviceSpeech();
+    // onerror and a rejected play() can both fire for one failure; fall back once.
+    let failed = false;
+    const onErr = () => { if (failed) return; failed = true; if (fresh()) onErr0(); };
     const audio = new Audio(url);
     _teacherState._audio = audio;
     audio.onended = () => {
@@ -1493,6 +1506,8 @@ function _teacherSpeakNow() {
   };
   // Device SpeechSynthesis as last resort — only useful if a matching voice exists.
   const deviceFallback = () => {
+    if (!fresh()) return;
+    _stopTeacherAudio();
     if (!v) return silentFallback();
     u.voice = v;
     u.lang = v.lang || (isArabic ? 'ar-EG' : 'en-US');
@@ -1522,8 +1537,8 @@ function _teacherSpeakNow() {
     const serverFallback = () => playUrl(`${API}/tts?lang=${lang}&text=${encodeURIComponent(spoken)}${voiceQS}`, deviceFallback, false);
     // Try the natural Edge neural voice first (skips instantly if already known blocked).
     _edgeTTS(spoken, edgeVoice, _pr.rate, _pr.pitch, _pr.volume)
-      .then(blob => { if (_teacherState.playing) playUrl(URL.createObjectURL(blob), serverFallback, true); })
-      .catch(serverFallback);
+      .then(blob => { if (fresh()) playUrl(URL.createObjectURL(blob), serverFallback, true); })
+      .catch(() => { if (fresh()) serverFallback(); });
   });
 }
 
