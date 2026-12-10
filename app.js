@@ -562,6 +562,47 @@ async function _tashkeelFor(line) {
   return typeof done === 'string' ? done : line;
 }
 
+/* Gemini voice (Dec 2026). The owner judged it "perfect" on plain Egyptian lesson lines,
+   where the Azure voice needed vowel marks and still read words wrongly. It reads plain
+   text, so no marking and no respelling. It takes about 6 s to make a line, so lines are
+   made ahead of the voice. Anything that fails or is slow falls back to the old chain
+   (marks → Edge → server Azure → device), which is why that chain stays below. */
+const GEM_WAIT_MS = 15000;       // the most a line waits for the Gemini voice before the old chain
+const GEM_AHEAD = 2;             // lines made ahead; more would hit the key's rate limit
+const _gem = new Map();          // teacher + line → Promise of a blob URL (rejects on failure)
+let _gemDownUntil = 0;           // after repeated failures, skip Gemini for a while
+let _gemFails = 0;
+const _gemText = (line) => String(line).replace(/[\u064B-\u0652\u0670]/g, '');
+function _gemFetch(line) {
+  const gv = teacher().gvoice;
+  if (!gv || !_hasArabic(line) || Date.now() < _gemDownUntil) return Promise.reject(new Error('gemini off'));
+  const key = gv + '\u0001' + line;
+  if (_gem.has(key)) return _gem.get(key);
+  const p = fetch(`${API}/tts?engine=gemini&lang=ar&gvoice=${encodeURIComponent(gv)}&text=${encodeURIComponent(_gemText(line))}`)
+    .then(r => { if (!r.ok) throw new Error('gemini ' + r.status); return r.blob(); })
+    .then(b => { if (b.size < 2000) throw new Error('gemini empty'); _gemFails = 0; return URL.createObjectURL(b); });
+  p.catch(() => {
+    _gem.delete(key);
+    if (++_gemFails >= 3) { _gemFails = 0; _gemDownUntil = Date.now() + 5 * 60000; }
+  });
+  _gem.set(key, p);
+  if (_gem.size > 60) {                                   // old lines: free their audio
+    const k0 = _gem.keys().next().value;
+    _gem.get(k0).then(u => URL.revokeObjectURL(u), () => {});
+    _gem.delete(k0);
+  }
+  return p;
+}
+// The line's audio, or a rejection once it has failed or taken too long.
+function _gemFor(line) {
+  return Promise.race([_gemFetch(line), new Promise((_, no) => setTimeout(() => no(new Error('gemini slow')), GEM_WAIT_MS))]);
+}
+function _gemPrefetch(fromIdx) {
+  const t = _teacherState;
+  if (!t || !Array.isArray(t.sentences)) return;
+  t.sentences.slice(fromIdx, fromIdx + GEM_AHEAD).map(_spokenLine).forEach(l => { _gemFetch(l).catch(() => {}); });
+}
+
 /* The DEVICE speech engine is only the last-resort fallback: the teachers speak through
    the neural voice, which needs none of it. Android's in-app WebView often has no
    speechSynthesis at all, and every bare reference to it used to throw or refuse — the
@@ -775,7 +816,7 @@ function showTeacher(text, lines, forceEn) {
     if (buf) sentences.push(buf);
   }
   _teacherState = { sentences, idx: 0, playing: false };
-  _tashkeelPrefetch(0);
+  _gemPrefetch(0);                 // the first lines are being made while the student reaches for play
   // Detect the lesson's language from its content (English lessons → English board UI + voice)
   _teacherState.en = (typeof forceEn === 'boolean') ? forceEn : !/[؀-ۿ]/.test(sentences.join(' '));
 
@@ -1113,6 +1154,7 @@ const TEACHERS = {
     name:  { ar: 'الأستاذ كريم', en: 'Mr. Kareem' },
     short: { ar: 'كريم', en: 'Kareem' },
     voice: { ar: 'ar-EG-ShakirNeural', en: 'en-US-GuyNeural' },
+    gvoice: 'en-us-finn',          // Gemini voice for Arabic lines, picked by the owner's ear
     prosody: { rate: '-10%', pitch: '+0Hz', volume: 'default' },
   },
   mariam: {
@@ -1120,6 +1162,7 @@ const TEACHERS = {
     name:  { ar: 'أ. مريم', en: 'Ms. Mariam' },
     short: { ar: 'مريم', en: 'Mariam' },
     voice: { ar: 'ar-EG-SalmaNeural', en: 'en-US-AriaNeural' },
+    gvoice: 'ar-eg-tutor-11',      // Gemini voice for Arabic lines, picked by the owner's ear
     // Edge has exactly one Egyptian female voice, so a younger, softer reading has to
     // come from prosody. Younger reads HIGHER — lowering the pitch only ages her.
     // Past about +25Hz Salma starts to strain.
@@ -1565,8 +1608,8 @@ function _teacherSpeakNow() {
   // Keep the vowels coming ahead of the voice.
   const state = _teacherState, idxAtStart = state.idx;
   const token = state._speakToken = (state._speakToken || 0) + 1;
-  _tashkeelPrefetch(idxAtStart + 1);
-  _tashkeelFor(sentence).then(spoken => {
+  _gemPrefetch(idxAtStart + 1);
+  const oldChain = () => { _tashkeelPrefetch(idxAtStart + 1); _tashkeelFor(sentence).then(spoken => {
     // A pause, skip or new lesson while the vowels were loading makes this call stale.
     // The token matters for pause-then-resume, which keeps the same state and index and
     // would otherwise play the line twice.
@@ -1576,7 +1619,11 @@ function _teacherSpeakNow() {
     _edgeTTS(spoken, edgeVoice, _pr.rate, _pr.pitch, _pr.volume)
       .then(blob => { if (fresh()) playUrl(URL.createObjectURL(blob), serverFallback, true); })
       .catch(() => { if (fresh()) serverFallback(); });
-  });
+  }); };
+  // Gemini voice first for Arabic; its blob URL is kept (not revoked) so a replay is instant.
+  _gemFor(sentence)
+    .then(url => { if (fresh()) playUrl(url, oldChain, false); })
+    .catch(() => { if (fresh()) oldChain(); });
 }
 
 function _stopTeacherAudio() {
@@ -1721,9 +1768,16 @@ function speakText(text, btn) {
     if (run.stopped) return;
     if (i >= spoken.length) return finish();
     const line = spoken[i], isArabic = _hasArabic(line);
-    _tashkeelFetch(spoken.slice(i + 1, i + 1 + TASHKEEL_BATCH));
-    const say = await _tashkeelFor(line);
+    spoken.slice(i + 1, i + 1 + GEM_AHEAD).forEach(l => { _gemFetch(l).catch(() => {}); });
+    let gemUrl = null;
+    try { gemUrl = await _gemFor(line); } catch (_) {}
     if (run.stopped) return;
+    let say = line;
+    if (!gemUrl) {
+      _tashkeelFetch(spoken.slice(i + 1, i + 1 + TASHKEEL_BATCH));
+      say = await _tashkeelFor(line);
+      if (run.stopped) return;
+    }
 
     const advance = () => { if (run.stopped) return; i++; setTimeout(next, TEACHER_LINE_GAP_MS); };
     // audio.onerror and play().catch can both fire for one failure; act on it once, and
@@ -1756,9 +1810,10 @@ function speakText(text, btn) {
     const server = () => play(`${API}/tts?lang=${isArabic ? 'ar' : 'en'}&text=${encodeURIComponent(say)}`
       + `&voice=${encodeURIComponent(voice)}&rate=${encodeURIComponent(pr.rate)}`
       + `&pitch=${encodeURIComponent(pr.pitch)}&volume=${encodeURIComponent(pr.volume)}`, device, false);
-    _edgeTTS(say, voice, pr.rate, pr.pitch, pr.volume)
+    const old = () => _edgeTTS(say, voice, pr.rate, pr.pitch, pr.volume)
       .then(blob => { if (!run.stopped) play(URL.createObjectURL(blob), server, true); })
       .catch(() => { if (!run.stopped) server(); });
+    if (gemUrl) play(gemUrl, old, false); else old();
   };
   next();
 }
