@@ -1094,7 +1094,7 @@ const TEACHERS = {
     // Past about +25Hz Salma starts to strain.
     // 2026-12-10: back to a natural reading. The slowed, raised, quietened setting
     // (-20% / +22Hz / -30%) sounded strained next to her new cartoon clips.
-    prosody: { rate: '-5%', pitch: '+6Hz', volume: 'default' },
+    prosody: { rate: '+0%', pitch: '+0Hz', volume: 'default' },
   },
 };
 function teacherKey()  { const k = typeof S !== 'undefined' && S.teacher; return TEACHERS[k] ? k : 'kareem'; }
