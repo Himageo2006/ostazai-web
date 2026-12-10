@@ -1503,15 +1503,10 @@ function _teacherSpeakNow() {
     // would otherwise play the line twice.
     if (_teacherState !== state || state.idx !== idxAtStart || !state.playing || state._speakToken !== token) return;
     const serverFallback = () => playUrl(`${API}/tts?lang=${lang}&text=${encodeURIComponent(spoken)}${voiceQS}`, deviceFallback, false);
-    // Where the neural voice is blocked, the server can only answer in a generic female
-    // voice. A man on screen with a woman's voice is worse than a plainer male one, so
-    // Mr. Kareem uses the device's own male Arabic voice first when it has one.
-    const maleDevice = isArabic && teacherKey() === 'kareem' && v && /majed|maged|naayf|shakir|hamed|tarik|(^|[^e])male/i.test(v.name || '');
-    const blockedFallback = maleDevice ? deviceFallback : serverFallback;
     // Try the natural Edge neural voice first (skips instantly if already known blocked).
     _edgeTTS(spoken, edgeVoice, _pr.rate, _pr.pitch, _pr.volume)
       .then(blob => { if (_teacherState.playing) playUrl(URL.createObjectURL(blob), serverFallback, true); })
-      .catch(blockedFallback);
+      .catch(serverFallback);
   });
 }
 
