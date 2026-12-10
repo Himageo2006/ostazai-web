@@ -605,6 +605,23 @@ async function _edgeSecMsGec() {
   return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
 }
 
+// Respellings for words the Egyptian neural voices misread. Only the text sent to the
+// voice changes; the lesson text on screen is untouched. Same rules as the server's
+// routes/tts.js; spellings chosen by the owner's ear (Dec 2026).
+const _TTS_D = '[\u064B-\u0652\u0640]*';
+const _TTS_B0 = '(^|[^\u0621-\u064A\u064B-\u0652])', _TTS_B1 = '(?=$|[^\u0621-\u064A\u064B-\u0652])';
+const _ttsW = letters => letters.split('').join(_TTS_D) + _TTS_D;
+const _TTS_RESPELL = [
+  { re: new RegExp(_TTS_B0 + '([وف]' + _TTS_D + ')?[اإأ]' + _TTS_D + _ttsW('لنهارد') + '[هةا]' + _TTS_D + _TTS_B1, 'g'), to: (m, a, p) => a + (p || '') + 'أَنَّهَارْدَا' },
+  { re: new RegExp(_TTS_B0 + _ttsW('ال') + '[أا]' + _TTS_D + _ttsW('ول') + 'ى' + _TTS_D + _TTS_B1, 'g'), to: '$1الأولا', voice: 'ar-EG-ShakirNeural' },
+];
+function _ttsRespell(text, voice) {
+  let out = String(text || '');
+  if (!/^ar-/.test(voice || '')) return out;
+  for (const r of _TTS_RESPELL) if (!r.voice || r.voice === voice) out = out.replace(r.re, r.to);
+  return out;
+}
+
 function _edgeTTS(text, voice = 'ar-EG-ShakirNeural', rate = '-4%', pitch = '+0Hz', volume = 'default') {
   return new Promise((resolve, reject) => {
     if (_edgeBlocked || !window.WebSocket || !(crypto && crypto.subtle)) return reject(new Error('edge unavailable'));
@@ -623,7 +640,7 @@ function _edgeTTS(text, voice = 'ar-EG-ShakirNeural', rate = '-4%', pitch = '+0H
         ws.send(`X-Timestamp:${ts}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n`
           + `{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}`);
         const id = (crypto.randomUUID ? crypto.randomUUID() : 'x' + Date.now() + Math.random()).replace(/-/g, '');
-        const esc = String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const esc = _ttsRespell(text, voice).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const xmlLang = voice.split('-').slice(0, 2).join('-') || 'ar-EG';  // e.g. ar-EG-ShakirNeural → ar-EG, en-US-GuyNeural → en-US
         const ssml = `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${xmlLang}'>`
           + `<voice name='${voice}'><prosody rate='${rate}' pitch='${pitch}' volume='${volume}'>${esc}</prosody></voice></speak>`;
