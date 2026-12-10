@@ -1314,7 +1314,7 @@ function kareemSay(name, opts) {
 // Bump a teacher's number when their reaction clips are re-rendered: the file names never
 // change, so returning visitors would otherwise keep the cached old clip. Mariam v2
 // (2026-09-16) = her speaking reactions re-voiced from ElevenLabs "Rachel" to her free app voice.
-const TEACHER_REACT_V = { kareem: '2', mariam: '3' };
+const TEACHER_REACT_V = { kareem: '2', mariam: '4' };
 window.kareemSay = kareemSay;
 
 /* ── Landing hero: Kareem's spoken introduction ──────────────────────────────
@@ -1324,9 +1324,9 @@ window.kareemSay = kareemSay;
 // Bump when the intro clips are re-rendered. The file names never change, so without this
 // returning visitors keep the cached old clip — v2 (2026-09-16) says «أستاذي» / "Ostazzi"
 // instead of the old name «أستاذ AI» / "OstazAI".
-const KAREEM_HERO_V = '4';
+const KAREEM_HERO_V = '5';
 // Per teacher, for the same reason. Mariam's first greeting is v1 (2026-09-16).
-const TEACHER_HERO_V = { kareem: KAREEM_HERO_V, mariam: '3' };
+const TEACHER_HERO_V = { kareem: KAREEM_HERO_V, mariam: '4' };
 
 // Element ids: Kareem keeps the original lp-kv / lp-kv-btn, because the onboarding screen
 // reuses them and calls lpKareemIntro() unchanged. Other teachers get a suffix.
