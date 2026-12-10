@@ -1221,7 +1221,7 @@ function kareemSay(name, opts) {
 // Bump a teacher's number when their reaction clips are re-rendered: the file names never
 // change, so returning visitors would otherwise keep the cached old clip. Mariam v2
 // (2026-09-16) = her speaking reactions re-voiced from ElevenLabs "Rachel" to her free app voice.
-const TEACHER_REACT_V = { kareem: '1', mariam: '2' };
+const TEACHER_REACT_V = { kareem: '2', mariam: '3' };
 window.kareemSay = kareemSay;
 
 /* ── Landing hero: Kareem's spoken introduction ──────────────────────────────
@@ -1231,9 +1231,9 @@ window.kareemSay = kareemSay;
 // Bump when the intro clips are re-rendered. The file names never change, so without this
 // returning visitors keep the cached old clip — v2 (2026-09-16) says «أستاذي» / "Ostazzi"
 // instead of the old name «أستاذ AI» / "OstazAI".
-const KAREEM_HERO_V = '2';
+const KAREEM_HERO_V = '4';
 // Per teacher, for the same reason. Mariam's first greeting is v1 (2026-09-16).
-const TEACHER_HERO_V = { kareem: KAREEM_HERO_V, mariam: '1' };
+const TEACHER_HERO_V = { kareem: KAREEM_HERO_V, mariam: '3' };
 
 // Element ids: Kareem keeps the original lp-kv / lp-kv-btn, because the onboarding screen
 // reuses them and calls lpKareemIntro() unchanged. Other teachers get a suffix.
@@ -19862,8 +19862,8 @@ function tplLogin() {
          otherwise hear Arabic narration under an English caption. -->
     <div class="lp-lesson">
       <video class="lp-lesson-v" controls playsinline preload="none"
-             poster="${L('assets/kareem/lesson-demo.jpg','assets/kareem/lesson-demo-en.jpg')}"
-             src="${L('assets/kareem/lesson-demo.mp4','assets/kareem/lesson-demo-en.mp4')}"></video>
+             poster="${L('assets/kareem/lesson-demo.jpg?v=2','assets/kareem/lesson-demo-en.jpg?v=2')}"
+             src="${L('assets/kareem/lesson-demo.mp4?v=2','assets/kareem/lesson-demo-en.mp4?v=2')}"></video>
       <div class="lp-lesson-cap">
         ${L('درس كامل: المعادلة من الدرجة الأولى — يشرحه أستاذ كريم على السبورة','A full lesson: first-degree equations — taught by Mr. Kareem on the board')}
       </div>
@@ -21677,11 +21677,13 @@ const TEXTBOOK_DB = {
         { title:'الرياضيات باللغة الإنجليزية 2026-2027', term:'الثاني الابتدائي — ترم أول', url:`${MOE27}Primary/Primary2/Term1/StudentBook/Math_EN_P2_T1.pdf` },
         { title:'الرياضيات باللغة العربية 2026-2027', term:'الثالث الابتدائي — ترم أول', url:`${MOE27}Primary/Primary3/Term1/StudentBook/Math_Ar_prim3_t1.pdf` },
         { title:'الرياضيات باللغة الإنجليزية 2026-2027', term:'الثالث الابتدائي — ترم أول', url:`${MOE27}Primary/Primary3/Term1/StudentBook/Math_EN_P3_T1.pdf` },
+        { title:'الرياضيات باللغة الفرنسية 2026-2027', term:'الثالث الابتدائي — ترم أول', url:`${MOE27}Primary/Primary3/Term1/StudentBook/Math_FR_P3_T1.pdf` },
         { title:'الرياضيات باللغة العربية 2026-2027', term:'الرابع الابتدائي — ترم أول', url:`${MOE27}Primary/Primary4/Term1/StudentBook/Math_Ar_prim4_t1.pdf` },
         { title:'الرياضيات باللغة الإنجليزية 2026-2027', term:'الرابع الابتدائي — ترم أول', url:`${MOE27}Primary/Primary4/Term1/StudentBook/Math_EN_P4_T1.pdf` },
         { title:'الرياضيات باللغة الفرنسية 2026-2027', term:'الرابع الابتدائي — ترم أول', url:`${MOE27}Primary/Primary4/Term1/StudentBook/Math_FR_P4_T1.pdf` },
         { title:'الرياضيات باللغة العربية 2026-2027', term:'الخامس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary5/Term1/StudentBook/Math_Ar_prim5_t1.pdf` },
         { title:'الرياضيات باللغة الفرنسية 2026-2027', term:'الخامس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary5/Term1/StudentBook/Math_FR_prim5_TR1.pdf` },
+        { title:'الرياضيات باللغة الإنجليزية 2026-2027', term:'الخامس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary5/Term1/StudentBook/Math_EN_prim5_t1.pdf` },
         { title:'الرياضيات باللغة العربية 2026-2027', term:'السادس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary6/Term1/StudentBook/Math_Primary6_T1.pdf` },
         { title:'الرياضيات باللغة الإنجليزية 2026-2027', term:'السادس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary6/Term1/StudentBook/Math_EN_P6_T1.pdf` },
         { title:'الرياضيات باللغة الفرنسية 2026-2027', term:'السادس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary6/Term1/StudentBook/Math_FR_P6_T1.pdf` },
@@ -21708,13 +21710,30 @@ const TEXTBOOK_DB = {
         { title:'العلوم باللغة العربية 2026-2027', term:'الخامس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary5/Term1/StudentBook/Science_Ar_prim5_t1.pdf` },
         { title:'العلوم باللغة الفرنسية 2026-2027', term:'الخامس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary5/Term1/StudentBook/Science_FR_prim5_TR1.pdf` },
         { title:'تكنولوجيا المعلومات والاتصالات باللغة العربية 2026-2027', term:'الخامس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary5/Term1/StudentBook/ICT_ARABIC_Prim5_TR1.pdf` },
+        { title:'العلوم باللغة الإنجليزية 2026-2027', term:'الخامس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary5/Term1/StudentBook/Science_EN_Prim5_TR1.pdf` },
         { title:'العلوم باللغة العربية 2026-2027', term:'السادس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary6/Term1/StudentBook/Science_Primary6_T1.pdf` },
         { title:'تكنولوجيا المعلومات والاتصالات باللغة العربية 2026-2027', term:'السادس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary6/Term1/StudentBook/ICT_ARABIC_Prim6_TR1.pdf` },
+        { title:'العلوم باللغة الإنجليزية 2026-2027', term:'السادس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary6/Term1/StudentBook/Science_EN_prim6_TR1.pdf` },
+        { title:'العلوم باللغة الفرنسية 2026-2027', term:'السادس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary6/Term1/StudentBook/Science_FR_prim6_TR1.pdf` },
       ]},
-      { subj:'الفلسفة وعلم النفس', icon:'🧠', color:'#6366F1', books:[
+      { subj:'الدراسات الاجتماعية', icon:'🏛️', color:'#D97706', books:[
         { title:'الدراسات الاجتماعية 2026-2027', term:'الرابع الابتدائي — ترم أول', url:`${MOE27}Primary/Primary4/Term1/StudentBook/Social_studies_prim4_t1.pdf` },
         { title:'الدراسات الاجتماعية 2026-2027', term:'الخامس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary5/Term1/StudentBook/Social_studies_prim5_t1.pdf` },
         { title:'الدراسات الاجتماعية 2026-2027', term:'السادس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary6/Term1/StudentBook/Social_Studies_Primary6_T1.pdf` },
+      ]},
+      { subj:'أنشطة ومهارات', icon:'🎨', color:'#EC4899', books:[
+        { title:'مهارات إدارة الأسرة وريادة الأعمال 2026-2027', term:'الرابع الابتدائي — ترم أول', url:`${MOE27}Primary/Primary4/Term1/StudentBook/Family_management_Prim4_TR1.pdf` },
+        { title:'مهارات الزراعة وريادة الأعمال 2026-2027', term:'الرابع الابتدائي — ترم أول', url:`${MOE27}Primary/Primary4/Term1/StudentBook/Farming_skills_prim4_t1.pdf` },
+        { title:'المكتبات ومهارات البحث 2026-2027', term:'الرابع الابتدائي — ترم أول', url:`${MOE27}Primary/Primary4/Term1/StudentBook/Libraries_prim4_t1.pdf` },
+        { title:'التربية المسرحية 2026-2027', term:'الرابع الابتدائي — ترم أول', url:`${MOE27}Primary/Primary4/Term1/StudentBook/Theater_prim4_t1.pdf` },
+        { title:'مهارات إدارة الأسرة وريادة الأعمال 2026-2027', term:'الخامس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary5/Term1/StudentBook/Family_management_Prim5_TR1.pdf` },
+        { title:'مهارات الزراعة وريادة الأعمال 2026-2027', term:'الخامس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary5/Term1/StudentBook/Farming_skills_prim5_t1.pdf` },
+        { title:'المكتبات ومهارات البحث 2026-2027', term:'الخامس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary5/Term1/StudentBook/Libraries_prim5_t1.pdf` },
+        { title:'التربية المسرحية 2026-2027', term:'الخامس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary5/Term1/StudentBook/Theater_prim5_t1.pdf` },
+        { title:'مهارات إدارة الأسرة وريادة الأعمال 2026-2027', term:'السادس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary6/Term1/StudentBook/Family_management_Prim6_TR1.pdf` },
+        { title:'مهارات الزراعة وريادة الأعمال 2026-2027', term:'السادس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary6/Term1/StudentBook/Farming_skills_prim6_t1.pdf` },
+        { title:'المكتبات ومهارات البحث 2026-2027', term:'السادس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary6/Term1/StudentBook/Libraries_prim6_t1.pdf` },
+        { title:'الإعلام التربوي 2026-2027', term:'السادس الابتدائي — ترم أول', url:`${MOE27}Primary/Primary6/Term1/StudentBook/Educational_Media_prim6_t1.pdf` },
       ]},
     ],
     middle: [
@@ -21725,8 +21744,11 @@ const TEXTBOOK_DB = {
       ]},
       { subj:'اللغة الإنجليزية', icon:'🗣️', color:'#F97316', books:[
         { title:'اللغة الإنجليزية-لغة أجنبية أولى 2026-2027', term:'الأول الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory1/Term1/StudentBook/English_Prep1_T1.pdf` },
+        { title:'اللغة الإنجليزية-لغة أجنبية ثانية 2026-2027', term:'الأول الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory1/Term1/StudentBook/English_sec_lang_prep1_t1.pdf` },
         { title:'اللغة الإنجليزية-لغة أجنبية أولى 2026-2027', term:'الثاني الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory2/Term1/StudentBook/English_language_prep2_t1.pdf` },
+        { title:'اللغة الإنجليزية-لغة أجنبية ثانية 2026-2027', term:'الثاني الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory2/Term1/StudentBook/English_sec_lang_prep2_t1.pdf` },
         { title:'اللغة الإنجليزية-لغة أجنبية أولى 2026-2027', term:'الثالث الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory3/Term1/StudentBook/English_language_prep3_t1.pdf` },
+        { title:'اللغة الإنجليزية-لغة أجنبية ثانية 2026-2027', term:'الثالث الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory3/Term1/StudentBook/English_sec_lang_prep3_t1.pdf` },
       ]},
       { subj:'الرياضيات', icon:'🔢', color:'#3B82F6', books:[
         { title:'الرياضيات باللغة العربية 2026-2027', term:'الأول الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory1/Term1/StudentBook/Math_Prep1_T1.pdf` },
@@ -21735,6 +21757,8 @@ const TEXTBOOK_DB = {
         { title:'الرياضيات باللغة الإنجليزية 2026-2027', term:'الثاني الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory2/Term1/StudentBook/Math_EN_Prp2_T1.pdf` },
         { title:'الرياضيات باللغة الفرنسية 2026-2027', term:'الثاني الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory2/Term1/StudentBook/Math_FR_Prp2_T1.pdf` },
         { title:'الرياضيات باللغة العربية 2026-2027', term:'الثالث الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory3/Term1/StudentBook/Math_Ar_prep3_t1.pdf` },
+        { title:'الرياضيات باللغة الإنجليزية 2026-2027', term:'الثالث الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory3/Term1/StudentBook/Math_EN_prep3_t1.pdf` },
+        { title:'الرياضيات باللغة الفرنسية 2026-2027', term:'الثالث الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory3/Term1/StudentBook/Math_fr_prep3_t1.pdf` },
       ]},
       { subj:'التربية الدينية', icon:'☪️', color:'#059669', books:[
         { title:'التربية الدينية الإسلامية 2026-2027', term:'الأول الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory1/Term1/StudentBook/Islamic_Education_Prep1_T1.pdf` },
@@ -21756,8 +21780,11 @@ const TEXTBOOK_DB = {
         { title:'الكمبيوتر وتكنولوجيا المعلومات والاتصالات باللغة الإنجليزية 2026-2027', term:'الثاني الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory2/Term1/StudentBook/ICT_EN_Prp2_Tr1.pdf` },
         { title:'الكمبيوتر وتكنولوجيا المعلومات والاتصالات باللغة العربية 2026-2027', term:'الثالث الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory3/Term1/StudentBook/ICT_ARABIC_Prp3_TR1.pdf` },
         { title:'العلوم باللغة العربية 2026-2027', term:'الثالث الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory3/Term1/StudentBook/Science_AR_Prp3_Tr1.pdf` },
+        { title:'الكمبيوتر وتكنولوجيا المعلومات والاتصالات باللغة الإنجليزية 2026-2027', term:'الثالث الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory3/Term1/StudentBook/ICT_EN_Prp3_TR1.pdf` },
+        { title:'العلوم باللغة الإنجليزية 2026-2027', term:'الثالث الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory3/Term1/StudentBook/Science_EN_Prp3_TR1.pdf` },
+        { title:'العلوم باللغة الفرنسية 2026-2027', term:'الثالث الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory3/Term1/StudentBook/Science_FR_Prp3_TR1.pdf` },
       ]},
-      { subj:'الفلسفة وعلم النفس', icon:'🧠', color:'#6366F1', books:[
+      { subj:'الدراسات الاجتماعية', icon:'🏛️', color:'#D97706', books:[
         { title:'الدراسات الاجتماعية 2026-2027', term:'الأول الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory1/Term1/StudentBook/Social_Studies_Prep1_T1.pdf` },
         { title:'الدراسات الاجتماعية 2026-2027', term:'الثاني الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory2/Term1/StudentBook/Social_studies_prep2_t1.pdf` },
         { title:'الدراسات الاجتماعية 2026-2027', term:'الثالث الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory3/Term1/StudentBook/Social_studies_prep3_t1.pdf` },
@@ -21766,9 +21793,17 @@ const TEXTBOOK_DB = {
         { title:'التربية المسرحية 2026-2027', term:'الأول الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory1/Term1/StudentBook/Thetar_prep1_Tr1.pdf` },
         { title:'المكتبات ومهارات البحث 2026-2027', term:'الأول الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory1/Term1/StudentBook/Librarie_research_skills_prep1_Tr1.pdf` },
         { title:'الإعلام التربوي 2026-2027', term:'الأول الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory1/Term1/StudentBook/Educational_media_Pep1_Tr1.pdf` },
+        { title:'مهارات الصناعة وريادة الأعمال 2026-2027', term:'الأول الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory1/Term1/StudentBook/Industry_Skills_prep1_t1.pdf` },
         { title:'مهارات الصناعة وريادة الأعمال 2026-2027', term:'الثاني الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory2/Term1/StudentBook/Industry_Prep2_T1.pdf` },
         { title:'مهارات الزراعة وريادة الأعمال 2026-2027', term:'الثاني الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory2/Term1/StudentBook/Agriculture_2_Preparatory_TR1.pdf` },
         { title:'المكتبات ومهارات البحث 2026-2027', term:'الثاني الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory2/Term1/StudentBook/Libraries_2prep_tr1.pdf` },
+        { title:'الإعلام التربوي 2026-2027', term:'الثالث الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory3/Term1/StudentBook/Edu_media_prep3_t1.pdf` },
+        { title:'التربية المسرحية 2026-2027', term:'الثالث الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory3/Term1/StudentBook/Theatre_Edu_prep3_t1.pdf` },
+      ]},
+      { subj:'اللغات الأجنبية الأخرى', icon:'🌍', color:'#14B8A6', books:[
+        { title:'اللغة اليابانية-لغة أجنبية ثانية 2026-2027', term:'الأول الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory1/Term1/StudentBook/Japanese_language_Prep1_T1/TEXTBOOK.pdf` },
+        { title:'اللغة اليابانية-لغة أجنبية ثانية — كراسة التدريبات 2026-2027', term:'الأول الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory1/Term1/StudentBook/Japanese_language_Prep1_T1/EJSWorkbook.pdf` },
+        { title:'اللغة الإيطالية-لغة أجنبية ثانية 2026-2027', term:'الثاني الإعدادي — ترم أول', url:`${MOE27}Prepratory/Prepratory2/Term1/StudentBook/Italiano_prep2_t1.pdf` },
       ]},
     ],
     high1: [
@@ -21804,6 +21839,7 @@ const TEXTBOOK_DB = {
         { title:'اللغة الألمانية-لغة أجنبية ثانية 2026-2027', term:'الأول الثانوي — ترم أول', url:`${MOE27}Secondry/Secondry1/Term1/StudentBook/Deutschl_anguage_Sec1_Tr1.pdf` },
         { title:'اللغة الإيطالية-لغة أجنبية ثانية 2026-2027', term:'الأول الثانوي — ترم أول', url:`${MOE27}Secondry/Secondry1/Term1/StudentBook/Italiano_language_Sec1_Tr1.pdf` },
         { title:'اللغة الإسبانية-لغة أجنبية ثانية 2026-2027', term:'الأول الثانوي — ترم أول', url:`${MOE27}Secondry/Secondry1/Term1/StudentBook/Espanol_language_Sec1_Tr1.pdf` },
+        { title:'اللغة الفرنسية-لغة أجنبية أولى 2026-2027', term:'الأول الثانوي — ترم أول', url:`${MOE27}Secondry/Secondry1/Term1/StudentBook/Premiere_langue_francaise_Sec1_Tr1.pdf.pdf` },
       ]},
       { subj:'التربية الدينية', icon:'☪️', color:'#059669', books:[
         { title:'التربية الدينية الإسلامية 2026-2027', term:'الأول الثانوي — ترم أول', url:`${MOE27}Secondry/Secondry1/Term1/StudentBook/deen_islamy_1sec_t1_t2.pdf` },
@@ -21873,15 +21909,19 @@ const TEXTBOOK_DB = {
         { title:'اللغة العربية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Arabic-EB-part1.pdf` },
         { title:'اللغة العربية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Arabic-EB-part2.pdf` },
         { title:'اللغة العربية — القصة 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Story-Ar-EB.pdf` },
+        { title:'اللغة العربية — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Arabic-EB-Assessments-1.pdf` },
       ]},
       { subj:'بكالوريا — الدراسات الاجتماعية', icon:'🏛️', color:'#D97706', books:[
-        { title:'االتاريخ المصري — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EgyptianHistory-Ar-EB-part1.pdf` },
-        { title:'االتاريخ المصري — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EgyptianHistory-Ar-EB-part2.pdf` },
+        { title:'التاريخ المصري — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EgyptianHistory-Ar-EB-part1.pdf` },
+        { title:'التاريخ المصري — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EgyptianHistory-Ar-EB-part2.pdf` },
+        { title:'التاريخ المصري — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/EgyptianHistory-Ar-EB-Assessments-1.pdf` },
       ]},
       { subj:'بكالوريا — اللغة الإنجليزية', icon:'🗣️', color:'#F97316', books:[
         { title:'اللغة الإنجليزية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Eng-L1-EB-Part1.pdf` },
         { title:'اللغة الإنجليزية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Eng-L1-EB-Part2.pdf` },
         { title:'اللغة الإنجليزية — القصة 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Story-En-EB-L1.pdf` },
+        { title:'اللغة الإنجليزية — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Eng-L1-EB-Assessments-1.pdf` },
+        { title:'اللغة الإنجليزية (لغة ثانية) — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Eng-L2-EB-Part1.pdf` },
       ]},
       { subj:'بكالوريا — اللغات الأجنبية الأخرى', icon:'🌍', color:'#14B8A6', books:[
         { title:'اللغة الفرنسية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}French-L1-EB-part1.pdf` },
@@ -21889,49 +21929,73 @@ const TEXTBOOK_DB = {
         { title:'اللغة الفرنسية — القصة 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Story-Fr-EB-L1.pdf` },
         { title:'اللغة الفرنسية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Frensh-L2-EB-part1.pdf` },
         { title:'اللغة الفرنسية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Frensh-L2-EB-part2.pdf` },
-        { title:'اللغة الالمانية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}german-L2-EB-Part1.pdf` },
-        { title:'اللغة الالمانية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}german-L2-EB-Part2.pdf` },
-        { title:'اللغة الأسبانية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Spanish-L2-EB-part1.pdf` },
+        { title:'اللغة الألمانية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}german-L2-EB-Part1.pdf` },
+        { title:'اللغة الألمانية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}german-L2-EB-Part2.pdf` },
+        { title:'اللغة الإسبانية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Spanish-L2-EB-part1.pdf` },
         { title:'اللغة الإيطالية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Italy-L2-EB-part1.pdf` },
         { title:'اللغة الصينية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Chinese-L2-EB-part1.pdf` },
         { title:'اللغة الصينية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Chinese-L2-EB-part2.pdf` },
+        { title:'اللغة الفرنسية (لغة أولى) — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Frensh-L1-EB-Assessments-1.pdf` },
+        { title:'اللغة الفرنسية (لغة ثانية) — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Frensh-L2-EB-Assessments-1.pdf` },
+        { title:'اللغة الألمانية — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/german-L2-EB-Assessments-1.pdf` },
+        { title:'اللغة الإسبانية — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Spanish-L2-EB-Assessments-1.pdf` },
+        { title:'اللغة الإيطالية — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Italy-L2-EB-Assessments-1.pdf` },
+        { title:'اللغة الصينية — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Chinese-L2-EB-Assessments-1.pdf` },
       ]},
       { subj:'بكالوريا — الرياضيات', icon:'🔢', color:'#3B82F6', books:[
         { title:'الرياضيات باللغة العربية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Mathematics-Ar-EB-Part1.pdf` },
         { title:'الرياضيات باللغة الإنجليزية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Mathematics-En-EB-Part1.pdf` },
         { title:'الرياضيات باللغة الإنجليزية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Mathematics-En-EB-Part2.pdf` },
+        { title:'الرياضيات باللغة العربية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Mathematics-Ar-EB-Part2.pdf` },
+        { title:'الرياضيات باللغة الفرنسية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Mathematics-Fr-EB-Part2.pdf` },
+        { title:'الرياضيات باللغة العربية — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Mathematics-Ar-EB-Assessments-1.pdf` },
       ]},
       { subj:'بكالوريا — الفيزياء', icon:'⚛️', color:'#0EA5E9', books:[
         { title:'الفيزياء باللغة العربية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Physics-Ar-EB-part1.pdf` },
         { title:'الفيزياء باللغة الإنجليزية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Physics-En-EB-Part1.pdf` },
         { title:'الفيزياء باللغة العربية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Physics-Ar-EB-part2.pdf` },
         { title:'الفيزياء باللغة الإنجليزية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Physics-En-EB-Part2.pdf` },
+        { title:'الفيزياء باللغة الفرنسية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Physics-Fr-EB-Part1.pdf` },
+        { title:'الفيزياء باللغة العربية — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Physics-Ar-EB-Assessments-1.pdf` },
       ]},
       { subj:'بكالوريا — الكيمياء', icon:'⚗️', color:'#A855F7', books:[
         { title:'الكيمياء باللغة العربية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Chemistry-Ar-EB-part1.pdf` },
         { title:'الكيمياء باللغة الإنجليزية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Chemistry-En-EB-part1.pdf` },
         { title:'الكيمياء باللغة العربية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Chemistry-Ar-EB-part2.pdf` },
         { title:'الكيمياء باللغة الإنجليزية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Chemistry-En-EB-part2.pdf` },
+        { title:'الكيمياء باللغة الفرنسية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Chemistry-Fr-EB-part1.pdf` },
+        { title:'الكيمياء باللغة العربية — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Chemistry-Ar-EB-Assessments-1.pdf` },
+        { title:'الكيمياء باللغة الإنجليزية — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Chemistry-En-EB-Assessments-1.pdf` },
+        { title:'الكيمياء باللغة الفرنسية — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Chemistry-Fr-EB-Assessments-1.pdf` },
       ]},
       { subj:'بكالوريا — الحاسب وتكنولوجيا المعلومات', icon:'💻', color:'#0891B2', books:[
         { title:'البرمجة والذكاء الاصطناعي باللغة العربية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Programming-ArtificialIntelligence-Ar-EB-part1.pdf` },
         { title:'البرمجة والذكاء الاصطناعي باللغة الإنجليزية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Programming-ArtificialIntelligence-En-EB-part1.pdf` },
         { title:'البرمجة والذكاء الاصطناعي باللغة العربية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Programming-ArtificialIntelligence-Ar-EB-part2.pdf` },
         { title:'البرمجة والذكاء الاصطناعي باللغة الإنجليزية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Programming-ArtificialIntelligence-En-EB-part2.pdf` },
+        { title:'البرمجة والذكاء الاصطناعي باللغة العربية — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Programming-ArtificialIntelligence-Ar-EB-Assessments-1.pdf` },
+        { title:'البرمجة والذكاء الاصطناعي باللغة الإنجليزية — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Programming-ArtificialIntelligence-En-EB-Assessments-1.pdf` },
       ]},
       { subj:'بكالوريا — الأعمال والمحاسبة', icon:'💼', color:'#16A34A', books:[
         { title:'المحاسبة باللغة العربية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Accuonting-Ar-EB-Part1.pdf` },
         { title:'المحاسبة باللغة الإنجليزية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Accounting-En-EB-part1.pdf` },
         { title:'المحاسبة باللغة العربية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Accuonting-Ar-EB-Part2.pdf` },
         { title:'المحاسبة باللغة الإنجليزية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Accounting-En-EB-Part2.pdf` },
-        { title:'إدارة العمال باللغة العربية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Business-AR-EB-Part1.pdf` },
-        { title:'إدارة الأعمال بالغة الإنجليزية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Business-En-EB-Part1.pdf` },
-        { title:'إدارة العمال باللغة العربية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Business-AR-EB-Part2.pdf` },
-        { title:'إدارة الأعمال بالغة الإنجليزية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Business-En-EB-part2.pdf` },
+        { title:'إدارة الأعمال باللغة العربية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Business-AR-EB-Part1.pdf` },
+        { title:'إدارة الأعمال باللغة الإنجليزية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Business-En-EB-Part1.pdf` },
+        { title:'إدارة الأعمال باللغة العربية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Business-AR-EB-Part2.pdf` },
+        { title:'إدارة الأعمال باللغة الإنجليزية — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Business-En-EB-part2.pdf` },
+        { title:'المحاسبة باللغة الفرنسية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Accounting-Fr-EB-part1.pdf` },
+        { title:'إدارة الأعمال باللغة الفرنسية — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Business-Fr-EB-Part1.pdf` },
+        { title:'المحاسبة باللغة العربية — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Accuonting-Ar-EB-Assessments-1.pdf` },
+        { title:'المحاسبة باللغة الإنجليزية — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Accuonting-En-EB-Assessments-1.pdf` },
+        { title:'إدارة الأعمال باللغة العربية — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Business-AR-EB-Assessments-1.pdf` },
+        { title:'إدارة الأعمال باللغة الإنجليزية — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Business-En-EB-Assessments-1.pdf` },
       ]},
       { subj:'بكالوريا — الفلسفة وعلم النفس', icon:'🧠', color:'#6366F1', books:[
         { title:'علم النفس — ج١ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Psychology-EB-part1.pdf` },
         { title:'علم النفس — ج٢ 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}Psychology-EB-part2.pdf` },
+        { title:'علم النفس — التقييمات 2026-2027', term:'الثاني الثانوي — البكالوريا', url:`${EB}EB-Assessments/Psychology-EB-Assessments-1.pdf` },
       ]},
     ],
     high: [
