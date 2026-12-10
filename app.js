@@ -1092,9 +1092,9 @@ const TEACHERS = {
     // Edge has exactly one Egyptian female voice, so a younger, softer reading has to
     // come from prosody. Younger reads HIGHER — lowering the pitch only ages her.
     // Past about +25Hz Salma starts to strain.
-    // Sample "B" of the slower/softer round (2026-09-16), chosen for her greeting video AND
-    // her app voice so she sounds the same everywhere. Was -10% / +25Hz / -20%.
-    prosody: { rate: '-20%', pitch: '+22Hz', volume: '-30%' },
+    // 2026-12-10: back to a natural reading. The slowed, raised, quietened setting
+    // (-20% / +22Hz / -30%) sounded strained next to her new cartoon clips.
+    prosody: { rate: '-5%', pitch: '+6Hz', volume: 'default' },
   },
 };
 function teacherKey()  { const k = typeof S !== 'undefined' && S.teacher; return TEACHERS[k] ? k : 'kareem'; }
