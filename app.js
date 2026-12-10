@@ -481,11 +481,20 @@ const TEACHER_LINE_GAP_MS = 650;
      - symbols the first pass left behind (minus, fractions, powers)
      - Latin variable letters given Arabic names, so «2x» is not read as an English letter
    The letter renaming is gated on Arabic: in English «x» is already correct. */
+const _AR_LETTER_NAME = {
+  'أ':'أَلِفْ','ا':'أَلِفْ','ب':'بَاءْ','ت':'تَاءْ','ث':'ثَاءْ','ج':'جِيمْ','ح':'حَاءْ','خ':'خَاءْ','د':'دَالْ','ذ':'ذَالْ',
+  'ر':'رَاءْ','ز':'زَايْ','س':'سِينْ','ش':'شِينْ','ص':'صَادْ','ض':'ضَادْ','ط':'طَاءْ','ظ':'ظَاءْ','ع':'عَيْنْ','غ':'غَيْنْ',
+  'ف':'فَاءْ','ق':'قَافْ','ك':'كَافْ','ل':'لَامْ','م':'مِيمْ','ن':'نُونْ','ه':'هَاءْ','ي':'يَاءْ',
+};
 function speakify(text, isArabic) {
   let t = String(text);
   if (isArabic) {
     t = t.replace(/(^|[^A-Za-z])([xyzXYZ])(?![A-Za-z])/g,
                   (m, pre, ch) => pre + ({ x: 'إكس', y: 'واي', z: 'زد' }[ch.toLowerCase()]));
+    // An Arabic letter standing alone is a maths symbol («ص = م س + ج»), and the voice
+    // mumbles a bare letter. Give it its name. «و» is left out: alone it is the word "and".
+    t = t.replace(/(^|[^ء-يً-ْ])([ء-ي])(?=$|[^ء-يً-ْ])/g,
+                  (m, pre, ch) => _AR_LETTER_NAME[ch] ? pre + (/[0-9٠-٩]$/.test(pre) ? ' ' : '') + _AR_LETTER_NAME[ch] + ' ' : m);
   }
   t = t
     .replace(/\^\s*2/g, isArabic ? ' تربيع ' : ' squared ')
@@ -526,7 +535,7 @@ function _tashkeelFetch(lines) {
     const batch = need.slice(k, k + TASHKEEL_BATCH);
     const p = fetch(`${API}/tashkeel`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ texts: batch }),
+      body: JSON.stringify({ texts: batch, style: 'eg' }),   // Egyptian reading, silent word endings
     })
       .then(r => r.ok ? r.json() : null)
       .then(j => batch.forEach((l, i) => _tsh.set(l, (j && j.texts && j.texts[i]) || l)))
@@ -613,6 +622,8 @@ const _TTS_B0 = '(^|[^\u0621-\u064A\u064B-\u0652])', _TTS_B1 = '(?=$|[^\u0621-\u
 const _ttsW = letters => letters.split('').join(_TTS_D) + _TTS_D;
 const _TTS_RESPELL = [
   { re: new RegExp(_TTS_B0 + '([وف]' + _TTS_D + ')?[اإأ]' + _TTS_D + _ttsW('لنهارد') + '[هةا]' + _TTS_D + _TTS_B1, 'g'), to: (m, a, p) => a + (p || '') + 'أَنَّهَارْدَا' },
+  { re: new RegExp(_TTS_B0 + _ttsW('قوي') + _TTS_B1, 'g'), to: '$1أوي' },
+  { re: new RegExp('([\\u0621-\\u064A]\\u0651?)[\\u064B-\\u0650\\u0652]*ة' + _TTS_D + '(?=\\s*(?:$|[.!?؟،؛:]))', 'g'), to: '$1\u064Eه', voice: 'ar-EG-ShakirNeural' },
   { re: new RegExp(_TTS_B0 + _ttsW('ال') + '[أا]' + _TTS_D + _ttsW('ول') + 'ى' + _TTS_D + _TTS_B1, 'g'), to: '$1الأولا', voice: 'ar-EG-ShakirNeural' },
 ];
 function _ttsRespell(text, voice) {
@@ -739,6 +750,9 @@ function showTeacher(text, lines, forceEn) {
   // stop any previous playback/timers so a fresh open never inherits a stale counter
   _cancelDeviceSpeech();
   if (_teacherState && _teacherState._silentTimer) clearTimeout(_teacherState._silentTimer);
+  // The lesson auto-starts once it has been written, long after the tap that asked for
+  // it. Unlock the sound now, while this call is still inside that tap.
+  _primeTeacherAudio();
   let sentences;
   if (Array.isArray(lines) && lines.length) {
     // Explicit lines mode: each line is a ready-made board "slide" — show verbatim, speak as-is.
@@ -1099,7 +1113,7 @@ const TEACHERS = {
     name:  { ar: 'الأستاذ كريم', en: 'Mr. Kareem' },
     short: { ar: 'كريم', en: 'Kareem' },
     voice: { ar: 'ar-EG-ShakirNeural', en: 'en-US-GuyNeural' },
-    prosody: { rate: '-4%', pitch: '+0Hz', volume: 'default' },
+    prosody: { rate: '-10%', pitch: '+0Hz', volume: 'default' },
   },
   mariam: {
     dir:   'assets/mariam/',
@@ -1221,6 +1235,25 @@ function kareemSay(name, opts) {
   v.play().catch(() => {             // sound blocked without a gesture → play silent
     v.muted = true;
     v.play().catch(hide);
+    // Phones refuse sound until the first touch (the greeting fires on page load, before
+    // any). So the first tap anywhere, while he is still on screen, restarts the clip
+    // with its voice. Once only; it does not swallow the tap.
+    if (silent) return;
+    const src0 = v.src, t0 = Date.now();
+    const voiceIt = () => {
+      document.removeEventListener('touchend', voiceIt, true);
+      document.removeEventListener('click', voiceIt, true);
+      // Still his clip, and either on screen or only just finished (a late first tap).
+      if (v.src !== src0 || Date.now() - t0 > 30000) return;
+      box.classList.add('on');
+      v.onended = hide;
+      try { v.muted = false; v.currentTime = 0; } catch (_) {}
+      v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+      clearTimeout(window._krT);
+      window._krT = setTimeout(hide, (isFinite(v.duration) ? v.duration * 1000 : 9000) + 3000);
+    };
+    document.addEventListener('touchend', voiceIt, true);
+    document.addEventListener('click', voiceIt, true);
   });
   // Safety net if 'ended' never fires. A fixed 12s cut off clips longer than that, and
   // Mariam's re-voiced (slower) reactions run close to it, so once the real length is
@@ -1485,16 +1518,20 @@ function _teacherSpeakNow() {
     // onerror and a rejected play() can both fire for one failure; fall back once.
     let failed = false;
     const onErr = () => { if (failed) return; failed = true; if (fresh()) onErr0(); };
-    const audio = new Audio(url);
+    const audio = _teacherAudioEl();
     _teacherState._audio = audio;
     audio.onended = () => {
+      if (audio.src !== mySrc) return;           // the unlock blip or an older line
+
       if (revoke) URL.revokeObjectURL(url);
       // A beat between lines. Without it the next sentence starts on the heels of the
       // last and the lesson sounds rushed, which is what <break> was meant to fix.
       setTimeout(advance, TEACHER_LINE_GAP_MS);
     };
-    audio.onerror = onErr;
-    audio.play().catch(onErr);
+    audio.onerror = () => { if (audio.src === mySrc) onErr(); };
+    audio.src = url;
+    const mySrc = audio.src;                      // as the browser resolved it
+    audio.play().catch(e => { if (!e || e.name !== 'AbortError') onErr(); });
   };
   const silentFallback = () => {
     if (!_teacherState._warnedNoVoice) {
@@ -1544,7 +1581,36 @@ function _teacherSpeakNow() {
 
 function _stopTeacherAudio() {
   const a = _teacherState._audio;
-  if (a) { try { a.pause(); a.onended = a.onerror = null; a.src = ''; } catch(_) {} _teacherState._audio = null; }
+  // The element is shared across lines (see _teacherAudioEl), so it is silenced, not discarded.
+  if (a) { try { a.onended = a.onerror = null; a.pause(); } catch(_) {} _teacherState._audio = null; }
+}
+
+// One <audio> for the whole lesson, unlocked inside the tap that starts it. Phones only
+// allow sound that begins in a tap; a line's audio is ready seconds later (vowels, then
+// the voice request), so a fresh Audio() per line was refused and the first line was
+// silent. An element that has already played in a tap may keep playing new lines.
+let _tchAudioEl = null, _tchSilentUrl = null;
+function _teacherAudioEl() {
+  if (!_tchAudioEl) { _tchAudioEl = new Audio(); _tchAudioEl.preload = 'auto'; }
+  return _tchAudioEl;
+}
+function _primeTeacherAudio() {
+  try {
+    const a = _teacherAudioEl();
+    if (a._primed) return;
+    if (!_tchSilentUrl) {                       // 0.1s of silence, 8-bit mono WAV
+      const n = 800, b = new Uint8Array(44 + n).fill(0x80), dv = new DataView(b.buffer);
+      const w = (o, s) => { for (let i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i); };
+      w(0, 'RIFF'); dv.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); dv.setUint32(16, 16, true);
+      dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, 8000, true);
+      dv.setUint32(28, 8000, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true);
+      w(36, 'data'); dv.setUint32(40, n, true);
+      _tchSilentUrl = URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+    }
+    a.onended = a.onerror = null;
+    a.src = _tchSilentUrl;
+    a.play().then(() => { a._primed = true; }).catch(() => {});
+  } catch (_) {}
 }
 
 function teacherToggle() {
@@ -1560,6 +1626,7 @@ function teacherToggle() {
     if (btn) btn.innerHTML = '▶️ ' + (_teacherState.en?'Continue':'أكمل');
   } else {
     t.playing = true;
+    _primeTeacherAudio();               // must run inside this tap
     if (btn) btn.innerHTML = '⏸️ ' + (_teacherState.en?'Pause':'إيقاف مؤقت');
     teacherSpeakCurrent();
   }
