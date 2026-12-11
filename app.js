@@ -575,10 +575,12 @@ let _gemFails = 0;
 const _gemText = (line) => String(line).replace(/[\u064B-\u0652\u0670]/g, '');
 function _gemFetch(line) {
   const gv = teacher().gvoice;
-  if (!gv || !_hasArabic(line) || Date.now() < _gemDownUntil) return Promise.reject(new Error('gemini off'));
+  // English lines too (2026-12-11): the same voice reads both languages, so the teacher
+  // no longer changes voice between an Arabic lesson and an English one.
+  if (!gv || !/[A-Za-z\u0600-\u06FF]/.test(line) || Date.now() < _gemDownUntil) return Promise.reject(new Error('gemini off'));
   const key = gv + '\u0001' + line;
   if (_gem.has(key)) return _gem.get(key);
-  const p = fetch(`${API}/tts?engine=gemini&lang=ar&gvoice=${encodeURIComponent(gv)}&text=${encodeURIComponent(_gemText(line))}`)
+  const p = fetch(`${API}/tts?engine=gemini&c=2&lang=${_hasArabic(line) ? 'ar' : 'en'}&gvoice=${encodeURIComponent(gv)}&text=${encodeURIComponent(_gemText(line))}`)
     .then(r => { if (!r.ok) throw new Error('gemini ' + r.status); return r.blob(); })
     .then(b => { if (b.size < 2000) throw new Error('gemini empty'); _gemFails = 0; return URL.createObjectURL(b); });
   p.catch(() => {
@@ -1314,7 +1316,7 @@ function kareemSay(name, opts) {
 // Bump a teacher's number when their reaction clips are re-rendered: the file names never
 // change, so returning visitors would otherwise keep the cached old clip. Mariam v2
 // (2026-09-16) = her speaking reactions re-voiced from ElevenLabs "Rachel" to her free app voice.
-const TEACHER_REACT_V = { kareem: '3', mariam: '5' };
+const TEACHER_REACT_V = { kareem: '4', mariam: '6' };
 window.kareemSay = kareemSay;
 
 /* ── Landing hero: Kareem's spoken introduction ──────────────────────────────
@@ -1324,9 +1326,9 @@ window.kareemSay = kareemSay;
 // Bump when the intro clips are re-rendered. The file names never change, so without this
 // returning visitors keep the cached old clip — v2 (2026-09-16) says «أستاذي» / "Ostazzi"
 // instead of the old name «أستاذ AI» / "OstazAI".
-const KAREEM_HERO_V = '6';
+const KAREEM_HERO_V = '7';
 // Per teacher, for the same reason. Mariam's first greeting is v1 (2026-09-16).
-const TEACHER_HERO_V = { kareem: KAREEM_HERO_V, mariam: '5' };
+const TEACHER_HERO_V = { kareem: KAREEM_HERO_V, mariam: '6' };
 
 // Element ids: Kareem keeps the original lp-kv / lp-kv-btn, because the onboarding screen
 // reuses them and calls lpKareemIntro() unchanged. Other teachers get a suffix.
@@ -20017,7 +20019,7 @@ function tplLogin() {
     <div class="lp-lesson">
       <video class="lp-lesson-v" controls playsinline preload="none"
              poster="${L('assets/kareem/lesson-demo.jpg?v=2','assets/kareem/lesson-demo-en.jpg?v=2')}"
-             src="${L('assets/kareem/lesson-demo.mp4?v=2','assets/kareem/lesson-demo-en.mp4?v=2')}"></video>
+             src="${L('assets/kareem/lesson-demo.mp4?v=3','assets/kareem/lesson-demo-en.mp4?v=3')}"></video>
       <div class="lp-lesson-cap">
         ${L('درس كامل: المعادلة من الدرجة الأولى — يشرحه أستاذ كريم على السبورة','A full lesson: first-degree equations — taught by Mr. Kareem on the board')}
       </div>
