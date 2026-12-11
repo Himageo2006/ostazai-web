@@ -1326,9 +1326,9 @@ window.kareemSay = kareemSay;
 // Bump when the intro clips are re-rendered. The file names never change, so without this
 // returning visitors keep the cached old clip — v2 (2026-09-16) says «أستاذي» / "Ostazzi"
 // instead of the old name «أستاذ AI» / "OstazAI".
-const KAREEM_HERO_V = '7';
+const KAREEM_HERO_V = '8';
 // Per teacher, for the same reason. Mariam's first greeting is v1 (2026-09-16).
-const TEACHER_HERO_V = { kareem: KAREEM_HERO_V, mariam: '6' };
+const TEACHER_HERO_V = { kareem: KAREEM_HERO_V, mariam: '7' };
 
 // Element ids: Kareem keeps the original lp-kv / lp-kv-btn, because the onboarding screen
 // reuses them and calls lpKareemIntro() unchanged. Other teachers get a suffix.
