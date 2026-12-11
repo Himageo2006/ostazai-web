@@ -19,6 +19,8 @@ try {
    ══════════════════════════════════════════════════════════════ */
 async function getDeviceFingerprint() {
   try {
+    // Inside the phone app the shell hands over the phone's own id (stays after reinstall)
+    if (typeof window.__OA_NATIVE_DEVICE_ID === 'string' && /^n_(and|ios)_[A-Za-z0-9]{8,80}$/.test(window.__OA_NATIVE_DEVICE_ID)) return window.__OA_NATIVE_DEVICE_ID;
     // Return cached fingerprint if already generated
     const cached = localStorage.getItem('oa_device_id');
     if (cached && cached.length > 10) return cached;
@@ -451,7 +453,7 @@ async function req(path, method='GET', body=null, retries=1) {
     }
     throw new Error(S.lang==='en' ? 'Server error \u{1F6A8} — please try again in a moment.' : 'خطأ في الخادم \u{1F6A8} — حاول بعد قليل');
   }
-  if (!r.ok) throw new Error(d.error || d.message || `خطأ (${r.status})`);
+  if (!r.ok) { const er = new Error(d.error || d.message || `خطأ (${r.status})`); er.code = d.code; throw er; }
   return d;
 }
 
@@ -2954,7 +2956,7 @@ const TRANSLATIONS = {
     newPassword: 'New Password', confirmPassword: 'Confirm Password',
     savePassword: '✅ Save Password',
     referralCode: 'Referral Code (optional)',
-    referralHint: '✨ Sign up with a referral code and get 7 days Pro free!',
+    referralHint: '✨ Sign up with a referral code and get 2 extra free lessons!',
     haveReferral: 'Have a referral code?',
     country: 'Country',
     // Buttons
@@ -3083,7 +3085,7 @@ const TRANSLATIONS = {
     ob4Title: 'Flashcards, Quizzes & Summaries',
     ob4Desc: 'All study tools in one place — generated in one click',
     ob5Title: 'Ready to Go!',
-    ob5Desc: 'Your Pro plan is active for 7 days free — use all features now',
+    ob5Desc: 'Your first 2 lessons are free — start now',
     obStart: '🚀 Start Studying Now!',
     obNext: 'Next →', obSkip: 'Skip',
   }
@@ -20784,7 +20786,7 @@ function tplLogin() {
         <h3>${L('مجاني','Free')}</h3>
         <div class="price">$0</div>
         <ul>
-          <li>✅ ${L('10 أسئلة يومياً','10 questions/day')}</li>
+          <li>✅ ${L('3 أسئلة يومياً + أول درسين','3 questions/day + first 2 lessons')}</li>
           <li>✅ ${L('كل المراحل والمواد','All levels & subjects')}</li>
           <li>✅ ${L('بطاقات واختبارات','Flashcards & quizzes')}</li>
         </ul>
@@ -21015,7 +21017,7 @@ const tplRegister = () => `
     ${IS_IOS_APP ? '' : `<div class="form-group" id="ref-group" style="display:none">
       <label class="form-label" style="color:#F59E0B">🎁 كود الإحالة (اختياري)</label>
       <input id="f-ref" class="form-input" type="text" placeholder="مثال: OZ-ABC123" style="text-transform:uppercase;letter-spacing:2px"/>
-      <div style="font-size:11px;color:#F59E0B;margin-top:4px">✨ سجّل بكود إحالة وتحصل على 7 أيام Pro مجاناً!</div>
+      <div style="font-size:11px;color:#F59E0B;margin-top:4px">✨ سجّل بكود إحالة وتحصل على درسين إضافيين مجاناً!</div>
     </div>`}
     <button class="btn btn-primary" id="b-register" style="width:100%;margin-top:8px">${t('إنشاء حساب 🚀','registerBtn')}</button>
     <div style="display:flex;align-items:center;gap:8px;margin:12px 0">
@@ -21590,7 +21592,7 @@ function tplChat() {
     ${msgs || `<div class="chat-empty">
       ${(!IS_APP || IS_IOS_APP) && S.user && S.user.plan !== 'pro' ? `
       <div style="background:#F59E0B22;border:1px solid #F59E0B44;border-radius:10px;padding:8px 16px;font-size:12px;color:#F59E0B;margin-bottom:16px;display:flex;align-items:center;gap:6px">
-        ⭐ <b>10 أسئلة مجانية يومياً</b> — <span data-screen="upgrade" style="cursor:pointer;text-decoration:underline">ترقّى للـ Pro للاستخدام غير المحدود</span>
+        ⭐ <b>3 أسئلة مجانية يومياً</b> — <span data-screen="upgrade" style="cursor:pointer;text-decoration:underline">ترقّى للـ Pro للاستخدام غير المحدود</span>
       </div>` : ''}
       <div style="font-size:40px;margin-bottom:8px">💬</div>
       <div style="font-size:16px;font-weight:800;margin-bottom:4px">${S.lang==='en'?'AI Chat':'محادثة مع أستاذي'}</div>
@@ -22012,7 +22014,7 @@ function tplProfile() {
       ${S.lang==='en'?'💬 Share on WhatsApp':'💬 شارك عبر واتساب'}
     </button>
     <div style="font-size:12px;color:var(--text-muted);margin-top:8px;text-align:center">
-      ${S.lang==='en'?'Every friend who signs up with your code gets 7 free Pro days 🎉':'كل صديق يسجّل بكودك ← أنت وهو تحصلون على 7 أيام Pro مجاناً 🎉'}
+      ${S.lang==='en'?'Every friend who signs up with your code gets 7 free Pro days 🎉':'كل صديق يسجّل بكودك ← أنت تحصل على 7 أيام Pro وهو على درسين إضافيين 🎉'}
     </div>
   </div>` : ''}
 
@@ -26833,21 +26835,22 @@ ${viewer}`;
    UPGRADE
    â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 function tplUpgrade() {
+  const T = (ar, en) => S.lang === 'en' ? en : ar;
   const u = S.user || {};
   const isPro = u.plan === 'pro' && (!u.planExpiry || new Date(u.planExpiry) > new Date());
   // Android/Play app shows NO purchase UI (stays free). iOS falls through to the Apple IAP screen below.
   if (IS_APP && !IS_IOS_APP) {
     return `
-<div class="screen-header"><div class="screen-title">⭐ ${L('كل المزايا مفعّلة','All Features Unlocked')}</div></div>
+<div class="screen-header"><div class="screen-title">⭐ ${T('أستاذي Pro','Ostazzi Pro')}</div></div>
 <div class="screen-body">
   <div class="info-card" style="max-width:440px;margin:0 auto;text-align:center;padding:32px">
     <div style="font-size:52px;margin-bottom:10px">🎉</div>
-    <div style="font-size:20px;font-weight:900;margin-bottom:10px;color:var(--primary)">${L('استمتع بكل المزايا مجاناً','Enjoy every feature — free')}</div>
+    <div style="font-size:20px;font-weight:900;margin-bottom:10px;color:var(--primary)">${isPro ? T('اشتراكك Pro مفعّل','Your Pro plan is active') : T('أول درسين مجاناً','Your first 2 lessons are free')}</div>
     <div style="font-size:14px;color:var(--text-muted);line-height:2">
       ${L('أسئلة غير محدودة · ملخصات ذكية · خرائط ذهنية · حل بالصورة · إدخال صوتي · تصدير PDF · الأستاذ كريم',
           'Unlimited questions · Smart summaries · Mind maps · Photo solving · Voice input · PDF export · Mr. Kareem')}
     </div>
-    <div style="margin-top:22px;font-size:13px;color:var(--text-muted)">${L('كل شيء متاح لك الآن — لا حاجة لأي اشتراك.','Everything is available to you right now — no subscription needed.')}</div>
+    <div style="margin-top:22px;font-size:13px;color:var(--text-muted)">${isPro ? T('كل المزايا متاحة لك.','Every feature is open to you.') : T('باقي الدروس والمزايا الكاملة لمشتركي Pro. لو عندك اشتراك، سجّل الدخول بنفس الحساب.','The other lessons and the full features are for Pro members. If you have a subscription, sign in with the same account.')}</div>
   </div>
 </div>`;
   }
@@ -26947,7 +26950,7 @@ function tplUpgrade() {
       <div style="font-size:28px;margin-bottom:8px">🔓</div>
       <div style="font-size:17px;font-weight:900;margin-bottom:12px">${L('Free','مجاني')}</div>
       <ul style="list-style:none;padding:0;margin:0 0 16px;font-size:13px;color:var(--text-muted);line-height:2.2;text-align:${S.lang==='en'?'left':'right'}">
-        <li>✅ &#xA0;${S.lang==='en'?'10 questions/day':'10 أسئلة يومياً'}</li>
+        <li>✅ &#xA0;${S.lang==='en'?'3 questions/day + first 2 lessons':'3 أسئلة يومياً + أول درسين'}</li>
         <li>✅ &#xA0;${S.lang==='en'?'Flashcards':'بطاقات تعليمية'}</li>
         <li>✅ &#xA0;${S.lang==='en'?'Basic quizzes':'اختبارات أساسية'}</li>
         <li>❌ &#xA0;${L('Smart summaries','ملخصات ذكية')}</li>
@@ -27048,7 +27051,7 @@ function tplUpgrade() {
   ${(S.user?.referralCode && !IS_IOS_APP) ? `
   <div class="info-card" style="max-width:560px;margin:0 auto;border-color:#25D36644;background:#25D36608;text-align:center">
     <div style="font-size:18px;font-weight:900;margin-bottom:6px">💬 ${L('Share with a friend — subscribe together free','شارك مع صديق — اشترك معاً مجاناً')}</div>
-    <div style="font-size:13px;color:var(--text-muted);margin-bottom:12px">${L('Share your personal code and you both get 7 days of Pro free','اشترك بكودك الشخصي وكلاكما يحصل على 7 أيام Pro مجاناً')}</div>
+    <div style="font-size:13px;color:var(--text-muted);margin-bottom:12px">${L('Share your personal code: you get 7 days of Pro, your friend gets 2 extra free lessons','اشترك بكودك الشخصي تحصل أنت على 7 أيام Pro وصديقك على درسين إضافيين')}</div>
     <button class="btn btn-primary" id="b-whatsapp-ref-up" style="background:#25D366;border-color:#25D366;width:100%;max-width:280px">
       💬 ${L('Share via WhatsApp','شارك عبر واتساب')}
     </button>
@@ -27452,11 +27455,11 @@ async function doRegister() {
     saveLocal();
     let msg;
     if (d.trialBlocked) {
-      msg = '✅ تم إنشاء الحساب — النسخة المجانية (تم استخدام التجربة من هذا الجهاز مسبقاً)';
+      msg = '✅ تم إنشاء الحساب — الدروس المجانية استُخدمت من هذا الجهاز مسبقاً';
     } else if (refCode) {
-      msg = 'تم إنشاء الحساب + 7 أيام Pro هدية! 🎉';
+      msg = 'تم إنشاء الحساب 🎉 أول درسين مجاناً + درسين هدية بالكود!';
     } else {
-      msg = 'تم إنشاء الحساب + 7 أيام Pro مجاناً! 🎉';
+      msg = 'تم إنشاء الحساب 🎉 أول درسين مجاناً!';
     }
     S.screen = 'home'; render(); showToast(msg, d.trialBlocked ? 'info' : 'success');
   } catch(e) { showAuthErr(e.message); }
@@ -27669,6 +27672,35 @@ async function downloadBook(url, title) {
   }
 }
 
+// ── Free lessons ─────────────────────────────────────────────────────────────
+// A free account opens 2 lessons (once, not per day); the server keeps the count and is
+// the judge. After that, or without an account, the lesson does not open: the student is
+// sent to sign up or to the Pro screen. Pro accounts are never stopped.
+function lessonKey(subject, chapter) {
+  const g = gradeToAPI();
+  return [S.curriculum, g.grade || '', subject || '', chapter || ''].join('|');
+}
+async function lessonGate(key) {
+  const L = (ar, en) => S.lang === 'en' ? en : ar;
+  if (!S.token) {
+    showToast(L('سجّل حساباً مجاناً لتفتح أول درسين 🎓','Create a free account to open your first 2 lessons 🎓'), 'info');
+    S.screen = 'register'; render();
+    return false;
+  }
+  try {
+    const d = await req('/lessons/open', 'POST', { key });
+    if (d && d.left === 1) showToast(L('باقي لك درس مجاني واحد 🎁','You have 1 free lesson left 🎁'), 'info');
+    return true;
+  } catch (e) {
+    if (e && (e.code === 'pro_required' || e.code === 'login_required')) {
+      showToast(L('انتهت دروسك المجانية ⭐ اشترك في Pro لفتح كل الدروس','Your free lessons are used ⭐ Subscribe to Pro to open every lesson'), 'info');
+      S.screen = e.code === 'login_required' ? 'register' : 'upgrade'; render();
+      return false;
+    }
+    return true;   // connection trouble: do not lock the student out, the server still decides
+  }
+}
+
 async function genAILesson() {
   if (!S.lessonSubject || !S.lessonChapter) return;
   if (S.lessonLoading) return;
@@ -27677,8 +27709,10 @@ async function genAILesson() {
   const isEn = ['igcse','cambridge_olevel','cambridge_alevel','oxford_aqa','german_abitur','edexcel','aqa','ocr','american','ib','cbse','icse','french_bac','australian','canadian','south_africa'].includes(S.curriculum);
   const chapter = S.lessonChapter, subjName = S.lessonSubject.name, label = `${curData.label||''} ${gradeData.label||''}`.trim();
   const { stage, grade, curriculum } = gradeToAPI();
+  const lk = lessonKey(subjName, chapter);
+  if (!(await lessonGate(lk))) return;
   const ask = async (content, longForm=false) => {
-    const d = await req('/chat', 'POST', { messages:[{role:'user',content}], subject:subjName, country:S.curriculum, curriculum, stage, grade, longForm });
+    const d = await req('/chat', 'POST', { messages:[{role:'user',content}], subject:subjName, country:S.curriculum, curriculum, stage, grade, longForm, lessonKey: lk });
     return (d.content || d.reply || d.message || d.response || '').trim();
   };
   // Single-call full lesson (used for guests, to protect the free daily quota, and as a fallback).
@@ -27762,6 +27796,9 @@ async function genAILesson() {
 // Teach a structured IGCSE topic on the board — each defined point becomes one board slide,
 // matched line-by-line (no AI re-generation), with the worked example walked through after.
 function teachTopicOnBoard(sk, ci, ti) {
+  lessonGate(['igcse', S.igcseBoard || '', sk, ci, ti].join('|')).then(ok => { if (ok) _teachTopicOnBoardNow(sk, ci, ti); });
+}
+function _teachTopicOnBoardNow(sk, ci, ti) {
   const subj = IGCSE_SUBJECTS[sk];
   if (!subj) return;
   const ch = (subj.chapters[S.igcseBoard] || [])[ci];
@@ -27790,6 +27827,8 @@ function teachTopicOnBoard(sk, ci, ti) {
 // Generate the lesson for the current chapter, then open Mr. Kareem on the board
 async function teachChapterOnBoard() {
   if (!S.lessonSubject || !S.lessonChapter) return;
+  const lk = lessonKey(S.lessonSubject.name, S.lessonChapter);
+  if (!(await lessonGate(lk))) return;
   // English curricula → English lesson (and English board UI from the very first frame)
   const isEn = ['igcse','cambridge_olevel','cambridge_alevel','oxford_aqa','german_abitur','edexcel','aqa','ocr','american','ib','cbse','icse','french_bac','australian','canadian','south_africa'].includes(S.curriculum);
   // Show a loading board immediately (in the lesson's language)
@@ -27816,7 +27855,7 @@ async function teachChapterOnBoard() {
     if (!content) {
       const d = await req('/chat', 'POST', {
         messages: [{ role: 'user', content: prompt }],
-        subject: S.lessonSubject.name, country: S.curriculum, curriculum, stage, grade,
+        subject: S.lessonSubject.name, country: S.curriculum, curriculum, stage, grade, lessonKey: lk,
       });
       content = d.content || d.reply || d.message || '';
     }
@@ -28143,8 +28182,8 @@ async function sendMsg(opts) {
     if (msg.includes('daily_limit')) {
       // Android has no Play billing, so it must not point to a purchase; iOS upgrades via Apple IAP.
       S.messages.push({ role: 'assistant', content: (IS_APP && !IS_IOS_APP)
-        ? '⚠️ وصلت للحد اليومي (10 أسئلة). يتجدد رصيدك غداً — نراك بكرة! 🌙'
-        : '⚠️ وصلت للحد اليومي المجاني (10 أسئلة). ' + (S.token ? 'اشترك في Pro للاستخدام غير المحدود، أو عُد غداً.' : 'سجّل الدخول أو اشترك في Pro للاستمرار.') });
+        ? '⚠️ وصلت للحد اليومي (3 أسئلة). يتجدد رصيدك غداً — نراك بكرة! 🌙'
+        : '⚠️ وصلت للحد اليومي المجاني (3 أسئلة). ' + (S.token ? 'اشترك في Pro للاستخدام غير المحدود، أو عُد غداً.' : 'سجّل الدخول أو اشترك في Pro للاستمرار.') });
     } else {
       S.messages.push({ role: 'assistant', content: `⚠️ ${msg}` });
     }
@@ -29591,14 +29630,14 @@ function bind() {
     const code = S.user?.referralCode;
     if (!code) return;
     const link = `https://ostazzai.com?ref=${code}`;
-    const msg = `🎓 جرّب أستاذي — المساعد الذكي للطلاب!\n\n✨ سجّل عبر رابطي وتحصل على 7 أيام Pro مجاناً!\n\n👇 ${link}`;
+    const msg = `🎓 جرّب أستاذي — المساعد الذكي للطلاب!\n\n✨ سجّل عبر رابطي وتحصل على درسين إضافيين مجاناً!\n\n👇 ${link}`;
     window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
   });
   ge('b-whatsapp-ref-up') && ge('b-whatsapp-ref-up').addEventListener('click', () => {
     const code = S.user?.referralCode;
     if (!code) return;
     const link = `https://ostazzai.com?ref=${code}`;
-    const msg = `🎓 جرّب أستاذي — المساعد الذكي للطلاب!\n\n✨ سجّل عبر رابطي وتحصل على 7 أيام Pro مجاناً!\n\n👇 ${link}`;
+    const msg = `🎓 جرّب أستاذي — المساعد الذكي للطلاب!\n\n✨ سجّل عبر رابطي وتحصل على درسين إضافيين مجاناً!\n\n👇 ${link}`;
     window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
   });
 
@@ -30506,7 +30545,7 @@ function tplOnboarding() {
       title: `أهلاً ${u.name ? u.name.split(' ')[0] : 'بك'} في أستاذي!`,
       desc: 'مساعدك الذكي للتعليم — اسأل في أي مادة واحصل على إجابة فورية ✨',
       extra: `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:320px;margin:0 auto 32px">
-        ${[['📚','دروس تفاعلية'],['📸','حل بالصورة'],['🧠','خرائط ذهنية'],['⭐','7 أيام Pro مجاناً']].map(([i,l])=>`
+        ${[['📚','دروس تفاعلية'],['📸','حل بالصورة'],['🧠','خرائط ذهنية'],['🎁','أول درسين مجاناً']].map(([i,l])=>`
         <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:12px;font-size:13px;font-weight:700">
           <div style="font-size:22px;margin-bottom:4px">${i}</div>${l}
         </div>`).join('')}
@@ -30550,7 +30589,7 @@ function tplOnboarding() {
     {
       icon:'🚀', bg:'#22C55E22',
       title: 'جاهز للانطلاق!',
-      desc: `اشتراكك Pro مفعّل لـ 7 أيام مجاناً — استفد من كل المزايا الآن`,
+      desc: `أول درسين مجاناً — استفد من كل المزايا الآن`,
       extra: `<div style="background:#22C55E22;border:1px solid #22C55E44;border-radius:12px;padding:16px;max-width:300px;margin:0 auto 32px;font-size:13px;color:#22C55E;line-height:2.2">
         ✅ أسئلة غير محدودة<br>
         ✅ ملخصات ذكية<br>
