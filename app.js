@@ -460,8 +460,8 @@ async function req(path, method='GET', body=null, retries=1) {
 // lesson with every formula removed reads as «للعدد تكتب على الصورة ، وتعني…».
 function _mathToWords(m, ar) {
   const W = ar
-    ? { pow: ' أس ', sq: ' تربيع ', cu: ' تكعيب ', over: ' على ', root: ' جذر ', lt: ' أصغر من ', gt: ' أكبر من ', le: ' أصغر من أو يساوي ', ge: ' أكبر من أو يساوي ', ne: ' لا يساوي ', pm: ' زائد أو ناقص ' }
-    : { pow: ' to the power ', sq: ' squared ', cu: ' cubed ', over: ' over ', root: ' the square root of ', lt: ' is less than ', gt: ' is greater than ', le: ' is at most ', ge: ' is at least ', ne: ' is not equal to ', pm: ' plus or minus ' };
+    ? { pow: ' أس ', sq: ' تربيع ', cu: ' تكعيب ', over: ' على ', root: ' جذر ', lt: ' أصغر من ', gt: ' أكبر من ', le: ' أصغر من أو يساوي ', ge: ' أكبر من أو يساوي ', ne: ' لا يساوي ', pm: ' زائد أو ناقص ', neg: ' سالب ', minus: ' ناقص ' }
+    : { pow: ' to the power ', sq: ' squared ', cu: ' cubed ', over: ' over ', root: ' the square root of ', lt: ' is less than ', gt: ' is greater than ', le: ' is at most ', ge: ' is at least ', ne: ' is not equal to ', pm: ' plus or minus ', neg: ' negative ', minus: ' minus ' };
   let t = String(m);
   for (let i = 0; i < 3; i++) t = t.replace(/\\d?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (x, p, q) => ' ' + p + W.over + q + ' ');
   return t
@@ -471,14 +471,17 @@ function _mathToWords(m, ar) {
     .replace(/\\pm/g, W.pm)
     .replace(/\\(text|mathrm|mathbf)\s*\{([^{}]*)\}/g, ' $2 ')
     .replace(/\\[a-zA-Z]+/g, ' ').replace(/\\./g, ' ')
+    // a minus that starts a quantity is «سالب»; one between two quantities is «ناقص»
+    .replace(/(^|[({^=<>,])\s*[-−]\s*(?=[\dA-Za-z])/g, (x, p) => p + W.neg)
+    .replace(/[-−]/g, W.minus)
     .replace(/\^\s*\{?\s*2\s*\}?(?![0-9])/g, W.sq).replace(/\^\s*\{?\s*3\s*\}?(?![0-9])/g, W.cu)
     .replace(/\^\s*\{([^{}]*)\}/g, (x, p) => W.pow + p + ' ').replace(/\^/g, W.pow)
     .replace(/_\s*\{([^{}]*)\}/g, ' $1 ').replace(/[{}_]/g, ' ')
     .replace(/≠/g, W.ne).replace(/≤/g, W.le).replace(/≥/g, W.ge).replace(/±/g, W.pm)
     .replace(/</g, W.lt).replace(/>/g, W.gt);
 }
-function cleanForSpeech(text) {
-  const ar = /[\u0600-\u06FF]/.test(String(text));
+function cleanForSpeech(text, arForce) {
+  const ar = typeof arForce === 'boolean' ? arForce : /[\u0600-\u06FF]/.test(String(text));
   return String(text)
     .replace(/```[\s\S]*?```/g, ' ')
     // Maths first, so a «<» inside a formula is never mistaken for the start of an HTML tag.
@@ -814,6 +817,591 @@ let _teacherState = { sentences: [], idx: 0, playing: false };
 // showTeacher(text)            → splits free-text prose into board lines by sentence/length
 // showTeacher(null, lines)     → uses the given array as board lines verbatim (one slide per line),
 //                                so structured lessons (e.g. IGCSE topic points) match line-by-line.
+/* ── Live board ──
+   The board shows the line as written (real maths, key terms marked); the voice gets the
+   same line in words. Formulas and **key terms** are lifted out before the text is cleaned
+   and put back per line: \uE000n\uE001 = formula n, \uE002…\uE003 = a key term. */
+function _tchExtract(text) {
+  const maths = [];
+  const out = String(text)
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/\$\$([^$]*)\$\$|\$([^$\n]{1,200})\$/g, (x, a, b) => { maths.push(String(a != null ? a : b).trim()); return '\uE000' + (maths.length - 1) + '\uE001'; })
+    .replace(/\*\*([^*\n]{2,40})\*\*/g, (x, a) => '\uE002' + a + '\uE003');
+  return { text: out, maths };
+}
+function _tchSay(s, maths, ar) {
+  return cleanForSpeech(String(s).replace(/\uE000(\d+)\uE001/g, (x, i) => ' $' + maths[+i] + '$ ').replace(/[\uE002\uE003]/g, ''), ar);
+}
+function _tchMath(m) {
+  try { if (window.katex) return '<span class="tch-math" dir="ltr">' + katex.renderToString(m, { throwOnError: false }) + '</span>'; } catch (_) {}
+  return '<span class="tch-math" dir="ltr">' + esc(m) + '</span>';
+}
+let _tchTermSeq = 0;
+// One <span class="tw"> per word, so the board can light words up as they are spoken.
+// data-k is the word's spoken length: a formula takes as long to say as its words do.
+function _tchHtml(s, maths, ar) {
+  let inTerm = false, tid = 0;
+  return String(s).split(/\s+/).filter(Boolean).map(chunk => {
+    if (chunk.includes('\uE002')) { inTerm = true; tid = ++_tchTermSeq; }
+    const term = inTerm;
+    if (chunk.includes('\uE003')) inTerm = false;
+    const k = Math.max(1, _tchSay(chunk, maths, ar).length);
+    const body = esc(chunk.replace(/[\uE002\uE003]/g, '')).replace(/\uE000(\d+)\uE001/g, (x, i) => _tchMath(maths[+i]));
+    return term
+      ? `<span class="tw tch-term" data-k="${k}" data-t="${tid}" onclick="teacherTerm(this,event)">${body}</span>`
+      : `<span class="tw" data-k="${k}">${body}</span>`;
+  }).join(' ');
+}
+// Light the words of the line being read. There are no word timings in the audio, so
+// each word gets a share of the clip in proportion to its spoken length.
+function _tchKaraoke(audio) {
+  const line = document.querySelector('#tch-board-lines .tch-line.writing');
+  if (!line) return;
+  const ws = [...line.querySelectorAll('.tw')];
+  if (!ws.length) return;
+  let tot = 0;
+  const start = ws.map(w => { const a = tot; tot += (+w.dataset.k || 1) + 1; return a; });
+  const tick = () => {
+    if (!_teacherState || _teacherState._audio !== audio || !line.isConnected) return;
+    const d = audio.duration;
+    if (d > 0 && isFinite(d)) {
+      line.classList.add('tch-live');
+      const lim = Math.min(1, (audio.currentTime + 0.1) / Math.max(0.3, d - 0.2)) * tot;
+      ws.forEach((w, i) => w.classList.toggle('said', audio.ended || start[i] < lim));
+    }
+    if (!audio.ended) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+// Tap a key term: the lesson pauses and a short definition appears on the board.
+const _tchDefs = new Map();
+async function teacherTerm(el, ev) {
+  if (ev) ev.stopPropagation();
+  const t = _teacherState, line = el.closest('.tch-line'), board = document.querySelector('#teacher-overlay .tch-board');
+  if (!t || !line || !board) return;
+  const term = [...line.querySelectorAll('.tch-term[data-t="' + el.dataset.t + '"]')].map(e => e.textContent).join(' ').replace(/[.,،؛:!?؟]+$/, '').trim();
+  if (!term) return;
+  let box = document.getElementById('tch-def');
+  if (!box) { box = document.createElement('div'); box.id = 'tch-def'; board.appendChild(box); }
+  if (t.playing) { teacherToggle(); box._resume = true; }
+  const en = t.en;
+  const paint = body => { box.innerHTML = `<button onclick="teacherTermClose()" aria-label="${en ? 'Close' : 'إغلاق'}">✕</button><b>${esc(term)}</b><div class="tch-def-body">${body}</div>`; };
+  paint('⏳');
+  const key = (en ? 'en:' : 'ar:') + term;
+  box._key = key;
+  try {
+    let d = _tchDefs.get(key);
+    if (!d) {
+      const ctx = t.sentences[+line.dataset.i] || '';
+      const prompt = en
+        ? `In one or two short sentences, in simple words for a school student, define the term "${term}" as it is used in this lesson sentence: "${ctx}". Answer in English only, with no greeting and no heading.`
+        : `عرّف مصطلح «${term}» في جملة أو جملتين قصيرتين بكلمات بسيطة لطالب مدرسة، كما ورد في هذه الجملة من الدرس: «${ctx}». أجب بالعربية فقط ودون تحية أو عنوان.`;
+      const g = gradeToAPI();
+      const r = await req('/chat', 'POST', { messages: [{ role: 'user', content: prompt }], subject: (S.lessonSubject && S.lessonSubject.name) || '', country: S.curriculum, curriculum: g.curriculum, stage: g.stage, grade: g.grade });
+      d = String((r && (r.content || r.reply || r.message)) || '').replace(/\*\*/g, '').trim();
+      // the tutor persona likes to open with a greeting («أهلاً يا صديقي!»): not in a definition
+      const cut = d.replace(/^\s*[^\n.!?؟]{0,40}[!！]\s*/, '');
+      if (cut.length > 20) d = cut;
+      if (!d) throw new Error('empty');
+      _tchDefs.set(key, d);
+    }
+    if (box.isConnected && box._key === key) { paint(esc(d)); renderMath(box); }
+  } catch (_) {
+    if (box.isConnected && box._key === key) paint(en ? 'Could not load the definition. Please try again.' : 'تعذّر تحميل التعريف. حاول مرة أخرى.');
+  }
+}
+function teacherTermClose() {
+  const box = document.getElementById('tch-def');
+  if (!box) return;
+  const resume = box._resume;
+  box.remove();
+  if (resume && _teacherState && !_teacherState.playing) teacherToggle();
+}
+
+// Free text → board lines: `sentences` in words for the voice, `html` as written for the board.
+function _tchBuild(text, arL) {
+  const P = _tchExtract(text);
+  const clean = cleanForSpeech(P.text, arL);
+  if (!clean) return { sentences: [], html: [] };
+  // split into board lines — one sentence per line (merge only very short fragments)
+  // A dot after a title or abbreviation is not the end of a sentence («Mr. Kareem» was
+  // being cut in two), nor is the dot of a list number.
+  const parts = clean.split(/(?<=[.!?؟…])\s+/).map(s => s.trim()).filter(Boolean)
+    .reduce((acc, p) => {
+      const prev = acc[acc.length - 1];
+      if (prev && /(?:^|\s)(?:Mr|Mrs|Ms|Dr|Prof|St|vs|etc|e\.g|i\.e|No|Fig|Eq|\d{1,2}|[A-Za-z])\.$/.test(prev)) acc[acc.length - 1] = prev + ' ' + p;
+      else acc.push(p);
+      return acc;
+    }, []);
+  let sentences = [], html;
+  let buf = '';
+  for (const p of parts) {
+    const joined = buf ? buf + ' ' + p : p;
+    // keep a line until it's a reasonable length, then break (so the board fills point-by-point)
+    if (buf && joined.length > 95) { sentences.push(buf); buf = p; }
+    else if (joined.length >= 35 || (/[.!?؟…]$/.test(p) && joined.length >= 16)) { sentences.push(joined); buf = ''; }
+    else buf = joined;
+  }
+  if (buf) sentences.push(buf);
+  // `sentences` still holds the lifted formulas and term marks: one copy for the board,
+  // one in words for the voice.
+  // "Your turn": a line whose formula ends in «= number» after a real calculation can be
+  // shown with the result hidden, for the student to fill in.
+  let turns = sentences.map(l => {
+    const ids = [...l.matchAll(/\uE000(\d+)\uE001/g)].map(m => +m[1]);
+    for (let n = ids.length - 1; n >= 0; n--) {
+      const m = /^(.*[^=<>!\s])\s*=\s*(-?\d+(?:\.\d+)?)\s*$/.exec(P.maths[ids[n]] || '');
+      if (m && /[-+*/^]|\\(times|div|frac|sqrt|cdot)|\d\s*[a-zA-Z(]/.test(m[1])) {
+        const masked = P.maths.slice(); masked[ids[n]] = m[1] + ' = \;?';
+        return { ans: parseFloat(m[2]), ask: _tchMath(masked[ids[n]]), html: _tchHtml(l, masked, arL) };
+      }
+    }
+    return null;
+  });
+  html = sentences.map(l => _tchHtml(l, P.maths, arL));
+  sentences = sentences.map(l => _tchSay(l, P.maths, arL));
+  const keep = sentences.map(l => !!l);
+  html = html.filter((_, i) => keep[i]); turns = turns.filter((_, i) => keep[i]); sentences = sentences.filter(Boolean);
+  return { sentences, html, turns };
+}
+
+/* ── Quick checks and "your turn" ──
+   t.meta runs parallel to t.sentences. meta[i].check: after line i is read, a three-choice
+   question about the lines since the last check. meta[i].turn: before line i is read, the
+   student fills in the result the line is about to give. Both pause the lesson and resume
+   it themselves; skipping or dragging the progress line never triggers them. */
+const TCH_CHECK_EVERY = 7, TCH_CHECK_MAX = 4, TCH_TURN_MAX = 3;
+function _tchPlan(t, turns) {
+  const n = t.sentences.length;
+  t.meta = new Array(n);
+  t.score = { right: 0, total: 0, missed: [] };
+  if (n >= TCH_CHECK_EVERY + 1) {
+    let made = 0;
+    for (let i = TCH_CHECK_EVERY - 1; i < n - 1 && made < TCH_CHECK_MAX; i += TCH_CHECK_EVERY, made++) t.meta[i] = { check: {} };
+  }
+  let last = -9, made = 0;
+  (turns || []).forEach((tu, i) => {
+    if (!tu || i < 2 || i - last < 4 || made >= TCH_TURN_MAX) return;
+    t.meta[i] = Object.assign(t.meta[i] || {}, { turn: tu }); last = i; made++;
+  });
+}
+function _tchReact(name) {
+  const t = _teacherState;
+  try { if (t && t.en) { const id = KV.react[name]; if (id) _kvShow(id, true, false); } else if (window.kvReact) window.kvReact(name); } catch (_) {}
+}
+function _tchCard(html, cls) {
+  const board = document.querySelector('#teacher-overlay .tch-board');
+  if (!board) return null;
+  let c = document.getElementById('tch-quiz'); if (c) c.remove();
+  c = document.createElement('div'); c.id = 'tch-quiz'; c.className = cls || '';
+  c.innerHTML = html; board.appendChild(c);
+  renderMath(c);
+  return c;
+}
+// carry on after a check: on to the next line, or the end of the lesson
+function _tchResume(t) {
+  if (_teacherState !== t) return;
+  const c = document.getElementById('tch-quiz'); if (c) c.remove();
+  t._gate = false;
+  if (!t.playing) return;
+  t.idx++;
+  if (t.idx < t.sentences.length) teacherSpeakCurrent(); else teacherStop(true);
+}
+function _tchCheckLoad(t, i) {
+  const ck = t.meta[i].check;
+  if (ck.state) return;
+  ck.state = 'loading';
+  let from = i; while (from > 0 && !(t.meta[from - 1] && t.meta[from - 1].check)) from--;
+  const block = t.sentences.slice(from, i + 1).filter((x, k) => !(t.aside && t.aside[from + k])).join(' ').slice(-1200);
+  const en = t.en, topic = S.lessonChapter ? String(S.lessonChapter) : '';
+  const prompt = en
+    ? `These are lines from a lesson${topic ? ' on "' + topic + '"' : ''}: "${block}". Write ONE short multiple-choice question that tests whether the student understood them. Reply with JSON only, no other text, in exactly this shape: {"q":"the question","options":["the correct answer","a wrong answer","a wrong answer"],"answer":0,"why":"one or two short sentences explaining the correct answer"}. Keep each option under 8 words. Write formulas between $ signs. English only.`
+    : `هذه جمل من درس${topic ? ' «' + topic + '»' : ''}: «${block}». اكتب سؤال اختيار من متعدد واحداً قصيراً يختبر فهم الطالب لها. أعد JSON فقط دون أي نص آخر بهذا الشكل تماماً: {"q":"السؤال","options":["الإجابة الصحيحة","إجابة خاطئة","إجابة خاطئة"],"answer":0,"why":"جملة أو جملتان قصيرتان تشرحان الإجابة الصحيحة"}. اجعل كل اختيار أقل من 8 كلمات. اكتب الصيغ بين علامتي $. بالعربية فقط.`;
+  (async () => {
+   // the tutor does not always return clean JSON: one more try before giving up
+   for (let attempt = 0; attempt < 2 && ck.state === 'loading'; attempt++) {
+    try {
+      const g = gradeToAPI();
+      const r = await req('/chat', 'POST', { messages: [{ role: 'user', content: prompt }], subject: (S.lessonSubject && S.lessonSubject.name) || '', country: S.curriculum, curriculum: g.curriculum, stage: g.stage, grade: g.grade });
+      const raw = String((r && (r.content || r.reply || r.message)) || '');
+      const a = raw.indexOf('{'), b = raw.lastIndexOf('}');
+      if (a < 0 || b <= a) throw new Error('no json');
+      // LaTeX inside JSON: «\frac», «\times» would be read as form-feed and tab escapes
+      const d = JSON.parse(raw.slice(a, b + 1).replace(/(?<!\\)\\(?=[a-zA-Z])/g, '\\\\'));
+      const fix = x => String(x == null ? '' : x).replace(/\\{2,}(?=[a-zA-Z])/g, '\\').replace(/\\n(?![a-z])/g, ' ').trim();
+      const opts = (Array.isArray(d.options) ? d.options : []).map(fix).filter(Boolean).slice(0, 4);
+      const ai = Number.isInteger(d.answer) && d.answer >= 0 && d.answer < opts.length ? d.answer : 0;
+      if (!fix(d.q) || opts.length < 2 || new Set(opts).size !== opts.length) throw new Error('bad shape');
+      const right = opts[ai];
+      for (let k = opts.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [opts[k], opts[j]] = [opts[j], opts[k]]; }
+      ck.data = { q: fix(d.q), opts, right: opts.indexOf(right), why: fix(d.why) };
+      ck.state = 'ready';
+    } catch (_) { if (attempt) ck.state = 'failed'; }
+   }
+  })();
+}
+// Called when line i has just been read. true = a check has taken over.
+function _tchCheckGate(i) {
+  const t = _teacherState, m = t.meta && t.meta[i];
+  if (!m || !m.check || m.check.done || t._gate) return false;
+  const ck = m.check;
+  _tchCheckLoad(t, i);
+  if (ck.state === 'failed') return false;
+  t._gate = true;
+  const show = () => {
+    if (_teacherState !== t || !t.playing || t.idx !== i) { t._gate = false; return; }
+    _tchWait(false);
+    if (ck.state !== 'ready') { ck.done = true; _tchResume(t); return; }          // no question arrived: just carry on
+    const en = t.en, d = ck.data;
+    _teacher3DGesture(false);
+    const c = _tchCard(`<div class="tch-quiz-h">🧠 ${en ? 'Quick check' : 'سؤال سريع'}<button onclick="teacherCheckSkip()" aria-label="${en ? 'Skip' : 'تخطَّ'}">${en ? 'Skip' : 'تخطَّ'}</button></div>
+      <div class="tch-quiz-q">${esc(d.q)}</div>
+      <div class="tch-quiz-opts">${d.opts.map((o, k) => `<button onclick="teacherCheckPick(${k})">${esc(o)}</button>`).join('')}</div>
+      <div class="tch-quiz-msg" id="tch-quiz-msg"></div>`);
+    if (c) c._i = i;
+  };
+  if (ck.state === 'ready') show();
+  else { _tchWait(true); let n = 0; const iv = setInterval(() => { if (ck.state !== 'loading' || ++n > 16 || _teacherState !== t) { clearInterval(iv); show(); } }, 500); }
+  return true;
+}
+function teacherCheckSkip() {
+  const t = _teacherState, c = document.getElementById('tch-quiz');
+  if (!t || !c) return;
+  const m = t.meta[c._i]; if (m && m.check) m.check.done = true;
+  _tchResume(t);
+}
+function teacherCheckPick(k) {
+  const t = _teacherState, c = document.getElementById('tch-quiz');
+  if (!t || !c || c._picked) return;
+  c._picked = true;
+  const i = c._i, ck = t.meta[i].check, d = ck.data, en = t.en, ok = k === d.right;
+  ck.done = true;
+  t.score.total++;
+  [...c.querySelectorAll('.tch-quiz-opts button')].forEach((b, n) => { b.disabled = true; if (n === d.right) b.classList.add('ok'); else if (n === k) b.classList.add('no'); });
+  const msg = document.getElementById('tch-quiz-msg');
+  if (ok) {
+    t.score.right++; _tchStars();
+    if (msg) msg.textContent = '⭐ ' + (en ? 'Correct! Well done.' : 'إجابة صحيحة! أحسنت.');
+    _tchReact('praise');
+    setTimeout(() => _tchResume(t), 2600);
+  } else {
+    t.score.missed.push({ d, right: d.opts[d.right].replace(/\$/g, '') });
+    if (msg) msg.textContent = en ? 'Not quite. Let me explain.' : 'ليست هذه. دعني أوضّح.';
+    _tchReact('encourage');
+    setTimeout(() => {
+      if (_teacherState !== t) return;
+      // the explanation goes on the board as extra lines and is read out
+      const built = d.why ? _tchBuild((en ? 'The correct answer is: ' : 'الإجابة الصحيحة هي: ') + d.opts[d.right] + '. ' + d.why, !en) : null;
+      if (built && built.sentences.length) { built.html[0] = '<span class="tch-tag">💡</span> ' + built.html[0]; _tchInsert(t, i, built); }
+      _tchResume(t);
+    }, 2800);
+  }
+}
+// Called before line i is read. true = the student is filling in the result first.
+function _tchTurnGate(i) {
+  const t = _teacherState, m = t.meta && t.meta[i];
+  if (!m || !m.turn || m.turn.done || t._gate) return false;
+  t._gate = true;
+  const en = t.en;
+  _teacher3DGesture(false);
+  const c = _tchCard(`<div class="tch-quiz-h">✍️ ${en ? 'Your turn!' : 'دورك!'}<button onclick="teacherTurnDone(false)">${en ? 'Skip' : 'تخطَّ'}</button></div>
+    <div class="tch-quiz-q">${en ? 'Complete the step:' : 'أكمل الخطوة:'} <span class="tch-turn-f">${m.turn.ask}</span></div>
+    <div class="tch-ask-row"><input id="tch-turn-in" type="text" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="?" onkeydown="if(event.key==='Enter')teacherTurnCheck()">
+    <button class="tch-ask-send" onclick="teacherTurnCheck()">${en ? 'Check' : 'تحقّق'}</button></div>
+    <div class="tch-quiz-msg" id="tch-quiz-msg"></div>`, 'tch-turn');
+  if (c) c._i = i;
+  return true;
+}
+function teacherTurnCheck() {
+  const t = _teacherState, c = document.getElementById('tch-quiz'), inp = document.getElementById('tch-turn-in');
+  if (!t || !c || !inp || c._picked) return;
+  const tu = t.meta[c._i].turn, en = t.en, msg = document.getElementById('tch-quiz-msg');
+  const v = parseFloat(inp.value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g, '.').replace(/−/g, '-').trim());
+  if (isNaN(v)) { inp.focus(); return; }
+  if (Math.abs(v - tu.ans) < 1e-9) {
+    c._picked = true; t.score.total++; t.score.right++; _tchStars();
+    if (msg) msg.textContent = '⭐ ' + (en ? 'Correct! Well done.' : 'إجابة صحيحة! أحسنت.');
+    _tchReact('praise');
+    setTimeout(() => teacherTurnDone(true), 2600);
+  } else if (!c._tried) {
+    c._tried = true; inp.value = ''; inp.focus();
+    if (msg) msg.textContent = en ? 'Not quite. Try once more.' : 'ليست هذه. حاول مرة أخرى.';
+  } else {
+    c._picked = true; t.score.total++;
+    t.score.missed.push({ ask: tu.ask, right: String(tu.ans), ans: tu.ans });
+    if (msg) msg.textContent = (en ? 'The answer is ' : 'الإجابة هي ') + tu.ans + '. ' + (en ? 'Watch how.' : 'تابع الشرح.');
+    _tchReact('encourage');
+    setTimeout(() => teacherTurnDone(true), 2800);
+  }
+}
+// reveal the result on the board and read the line
+function teacherTurnDone() {
+  const t = _teacherState, c = document.getElementById('tch-quiz');
+  if (!t || !c) return;
+  const i = c._i; c.remove();
+  if (t.meta[i] && t.meta[i].turn) t.meta[i].turn.done = true;
+  t._gate = false;
+  const board = document.getElementById('tch-board-lines'); if (board) board._st = null;
+  if (t.idx === i && t.playing) teacherSpeakCurrent(); else renderTeacherText();
+}
+/* ── Stars, the end-of-lesson card, and "continue where you stopped" ── */
+function _tchStarsAll() { try { return Math.max(0, parseInt(localStorage.getItem('oz_stars'), 10) || 0); } catch (_) { return 0; } }
+// Stars live in the student's account. This device keeps the total it last heard from the
+// server (oz_stars) plus what it has earned and not yet sent (oz_stars_pending); the server
+// only ever adds, so two devices cannot overwrite each other. Signed-out students keep
+// their stars on the device and they are sent the first time a lesson opens after sign-in.
+function _tchStarsPending() { try { return Math.max(0, parseInt(localStorage.getItem('oz_stars_pending'), 10) || 0); } catch (_) { return 0; } }
+let _tchStarsBusy = false;
+async function _tchStarsSync() {
+  if (!S.token || _tchStarsBusy) return;
+  _tchStarsBusy = true;
+  const send = Math.min(60, _tchStarsPending());
+  try {
+    const r = await req('/leaderboard/stars', 'POST', { add: send }, 0);      // no retry: a repeat would add twice
+    if (r && typeof r.stars === 'number') {
+      const left = Math.max(0, _tchStarsPending() - send);
+      localStorage.setItem('oz_stars_pending', String(left));
+      localStorage.setItem('oz_stars', String(r.stars + left));
+      const el = document.getElementById('tch-sum-all'); if (el) el.textContent = String(_tchStarsAll());
+    }
+  } catch (_) {}
+  _tchStarsBusy = false;
+}
+function _tchStars() {
+  const t = _teacherState, el = document.getElementById('tch-stars');
+  if (el && t && t.score) { el.textContent = '⭐ ' + t.score.right; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+}
+// Where the student is, by lesson: the position counts lesson lines only, not the extra
+// lines the buttons add, so it still fits when the lesson is opened fresh.
+function _tchKey(t) {
+  const str = t.sentences.length + '|' + t.sentences.slice(0, 6).join('|').slice(0, 400);
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return 'p' + (h >>> 0).toString(36);
+}
+function _tchPosAll() { try { return JSON.parse(localStorage.getItem('oz_tch_pos') || '{}') || {}; } catch (_) { return {}; } }
+function _tchPosSave(t, clear) {
+  if (!t || !t._key) return;
+  try {
+    const all = _tchPosAll();
+    if (clear) delete all[t._key];
+    else {
+      let i = 0; for (let k = 0; k < t.idx; k++) if (!(t.aside && t.aside[k])) i++;
+      all[t._key] = { i, t: Date.now() };
+    }
+    const keys = Object.keys(all);
+    if (keys.length > 40) keys.sort((a, b) => all[a].t - all[b].t).slice(0, keys.length - 40).forEach(k => delete all[k]);
+    localStorage.setItem('oz_tch_pos', JSON.stringify(all));
+  } catch (_) {}
+}
+function teacherNewLesson() {
+  const t = _teacherState;
+  if (!t || !t._tlKey) return;
+  if (!confirm(t.en ? 'Write a new lesson for this chapter? The current one will be replaced.' : 'هل تريد كتابة درس جديد لهذا الفصل؟ سيُستبدل الدرس الحالي.')) return;
+  try { localStorage.removeItem(t._tlKey); } catch (_) {}
+  _tchPosSave(t, true);
+  teacherStop();
+  teachChapterOnBoard();
+}
+function teacherRestart() {
+  const t = _teacherState, chip = document.getElementById('tch-resume');
+  if (chip) chip.remove();
+  if (!t) return;
+  t.idx = 0;
+  const board = document.getElementById('tch-board-lines'); if (board) board._st = null;
+  if (t.playing) teacherSpeakCurrent(); else renderTeacherText();
+}
+function _tchSummary(t) {
+  if (_teacherState !== t || !t.score) return;
+  const en = t.en, sc = t.score;
+  const add = sc.right - (t._banked || 0);
+  if (add > 0) {
+    try { localStorage.setItem('oz_stars', String(_tchStarsAll() + add)); localStorage.setItem('oz_stars_pending', String(_tchStarsPending() + add)); } catch (_) {}
+    t._banked = sc.right;
+  }
+  _tchStarsSync();
+  const redo = sc.missed.length;
+  const missed = sc.missed.map(m => `<div class="tch-sum-miss">${m.d ? esc(m.d.q) : (m.ask || '')}<span class="tch-sum-ok">✔ ${esc(m.right)}</span></div>`).join('');
+  _tchCard(`<div class="tch-quiz-h">🎉 ${en ? 'Lesson complete!' : 'أنهيت الدرس، أحسنت!'}</div>
+    ${sc.total ? `<div class="tch-sum-score">⭐ ${sc.right} / ${sc.total}</div><div class="tch-sum-sub">${en ? 'correct answers in this lesson' : 'إجابات صحيحة في هذا الدرس'}</div>` : ''}
+    <div class="tch-sum-sub">${en ? 'Your stars so far: ' : 'مجموع نجومك حتى الآن: '}<b id="tch-sum-all">${_tchStarsAll()}</b></div>
+    ${missed ? `<div class="tch-sum-h">${en ? 'Worth another look:' : 'تستحق المراجعة:'}</div>${missed}` : ''}
+    <div class="tch-sum-btns">
+      ${redo ? `<button class="tch-ask-send" onclick="teacherReview(0)">${en ? 'Try them again' : 'جرّبها مرة أخرى'} (${redo})</button>` : ''}
+      <button onclick="teacherToggle()">🔁 ${en ? 'Replay' : 'أعد الشرح'}</button>
+      ${t._tlKey ? `<button onclick="teacherNewLesson()">✨ ${en ? 'New lesson' : 'درس جديد'}</button>` : ''}
+      <button onclick="closeTeacher()">${en ? 'Close' : 'إغلاق'}</button>
+    </div>`, 'tch-sum');
+}
+// Mini review: the quick checks that were missed, asked once more.
+function teacherReview(k) {
+  const t = _teacherState; if (!t) return;
+  const list = t.score.missed;
+  if (k >= list.length) { _tchSummary(t); return; }
+  const en = t.en, d = list[k].d;
+  if (!d) {                                     // a missed "your turn" step: type the result again
+    const c = _tchCard(`<div class="tch-quiz-h">🔁 ${en ? 'Review' : 'مراجعة'} ${k + 1} / ${list.length}</div>
+      <div class="tch-quiz-q">${en ? 'Complete the step:' : 'أكمل الخطوة:'} <span class="tch-turn-f">${list[k].ask}</span></div>
+      <div class="tch-ask-row"><input id="tch-turn-in" type="text" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="?" onkeydown="if(event.key==='Enter')teacherReviewTurn()">
+      <button class="tch-ask-send" onclick="teacherReviewTurn()">${en ? 'Check' : 'تحقّق'}</button></div>
+      <div class="tch-quiz-msg" id="tch-quiz-msg"></div>`, 'tch-turn');
+    if (c) { c._m = list[k]; c._k = k; }
+    return;
+  }
+  const c = _tchCard(`<div class="tch-quiz-h">🔁 ${en ? 'Review' : 'مراجعة'} ${k + 1} / ${list.length}</div>
+    <div class="tch-quiz-q">${esc(d.q)}</div>
+    <div class="tch-quiz-opts">${d.opts.map((o, n) => `<button onclick="teacherReviewPick(${n})">${esc(o)}</button>`).join('')}</div>
+    <div class="tch-quiz-msg" id="tch-quiz-msg"></div>`);
+  if (c) { c._m = list[k]; c._k = k; }
+}
+function teacherReviewTurn() {
+  const t = _teacherState, c = document.getElementById('tch-quiz'), inp = document.getElementById('tch-turn-in');
+  if (!t || !c || !inp || c._picked || !c._m) return;
+  const v = parseFloat(inp.value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g, '.').replace(/−/g, '-').trim());
+  if (isNaN(v)) { inp.focus(); return; }
+  c._picked = true;
+  const m = c._m, en = t.en, ok = Math.abs(v - m.ans) < 1e-9, msg = document.getElementById('tch-quiz-msg');
+  let next = c._k + 1;
+  if (ok) {
+    t.score.right++; t.score.missed.splice(t.score.missed.indexOf(m), 1); next = c._k;
+    _tchStars(); _tchReact('praise');
+    if (msg) msg.textContent = '⭐ ' + (en ? 'Correct! Well done.' : 'إجابة صحيحة! أحسنت.');
+  } else {
+    _tchReact('encourage');
+    if (msg) msg.textContent = (en ? 'The answer is ' : 'الإجابة هي ') + m.ans + '.';
+  }
+  setTimeout(() => { if (_teacherState === t && document.getElementById('tch-quiz') === c) teacherReview(next); }, ok ? 2200 : 3500);
+}
+function teacherReviewPick(n) {
+  const t = _teacherState, c = document.getElementById('tch-quiz');
+  if (!t || !c || c._picked || !c._m) return;
+  c._picked = true;
+  const m = c._m, d = m.d, en = t.en, ok = n === d.right, msg = document.getElementById('tch-quiz-msg');
+  [...c.querySelectorAll('.tch-quiz-opts button')].forEach((b, x) => { b.disabled = true; if (x === d.right) b.classList.add('ok'); else if (x === n) b.classList.add('no'); });
+  let next = c._k + 1;
+  if (ok) {
+    t.score.right++; t.score.missed.splice(t.score.missed.indexOf(m), 1); next = c._k;     // the list is one shorter now
+    _tchStars(); _tchReact('praise');
+    if (msg) msg.textContent = '⭐ ' + (en ? 'Correct! Well done.' : 'إجابة صحيحة! أحسنت.');
+  } else {
+    _tchReact('encourage');
+    if (msg) { msg.textContent = d.why || (en ? 'Not quite.' : 'ليست هذه.'); renderMath(msg); }
+  }
+  setTimeout(() => { if (_teacherState === t && document.getElementById('tch-quiz') === c) teacherReview(next); }, ok ? 2200 : 5000);
+}
+// extra lines right after line i, kept in step across every parallel array
+function _tchInsert(t, i, built) {
+  if (!t.aside) t.aside = [];
+  while (t.aside.length < t.sentences.length) t.aside.push(undefined);
+  if (!t.meta) t.meta = [];
+  while (t.meta.length < t.sentences.length) t.meta.push(undefined);
+  t.sentences.splice(i + 1, 0, ...built.sentences);
+  t.html.splice(i + 1, 0, ...built.html);
+  t.aside.splice(i + 1, 0, ...built.sentences.map(() => true));
+  t.meta.splice(i + 1, 0, ...built.sentences.map(() => undefined));
+  const sk = document.getElementById('tch-seek'); if (sk) sk.max = String(t.sentences.length - 1);
+}
+
+/* ── The student takes part ──
+   Three buttons under the board. Each one pauses the lesson, asks the tutor for a short
+   answer about the line on the board, writes that answer on the board as extra lines (in
+   another colour) right after the current one, reads it out, and the lesson then carries on. */
+function _tchWait(on) {
+  const board = document.querySelector('#teacher-overlay .tch-board');
+  let w = document.getElementById('tch-wait');
+  if (!on) { if (w) w.remove(); return; }
+  if (!board) return;
+  if (!w) { w = document.createElement('div'); w.id = 'tch-wait'; board.appendChild(w); }
+  const en = _teacherState.en;
+  w.textContent = '⏳ ' + (en ? teacher().name.en + ' is thinking…' : teacher().name.ar + ' يفكّر…');
+}
+async function teacherHelp(kind, question) {
+  const t = _teacherState;
+  if (!t || t._helping || !t.sentences.length) return;
+  const en = t.en, i = Math.min(t.idx, t.sentences.length - 1);
+  const line = t.sentences[i], before = t.sentences.slice(Math.max(0, i - 2), i).join(' ');
+  const topic = S.lessonChapter ? String(S.lessonChapter) : '';
+  const rules = en
+    ? ' Speak directly to the student as their teacher. No greeting, no heading, no list, no question back to the student. Write every formula between $ signs. Answer in English only.'
+    : ' تحدّث إلى الطالب مباشرة كمعلّمه. دون تحية ودون عنوان ودون قوائم ودون سؤال للطالب. اكتب كل صيغة رياضية بين علامتي $. أجب بالعربية فقط.';
+  const ctx = en
+    ? (topic ? `Lesson: "${topic}". ` : '') + (before ? `Earlier lines: "${before}". ` : '') + `The line on the board now: "${line}". `
+    : (topic ? `الدرس: «${topic}». ` : '') + (before ? `الجمل السابقة: «${before}». ` : '') + `الجملة المكتوبة الآن على السبورة: «${line}». `;
+  const ask = {
+    again:  en ? 'The student did not understand this line. Explain it again in a different way, in 3 or 4 short sentences, with one new worked example.'
+               : 'الطالب لم يفهم هذه الجملة. أعد شرحها بطريقة مختلفة في 3 أو 4 جمل قصيرة مع مثال جديد محلول.',
+    simple: en ? 'Explain this line in the simplest words possible, as if to a much younger child, in 2 or 3 short sentences, using one comparison from everyday life. No technical terms.'
+               : 'اشرح هذه الجملة بأبسط كلمات ممكنة كأنك تشرح لطفل أصغر سناً، في جملتين أو 3 جمل قصيرة، مع تشبيه واحد من الحياة اليومية. دون مصطلحات صعبة.',
+    ask:    en ? `The student raised a hand and asked: "${question}". Answer in 2 to 4 short sentences.`
+               : `رفع الطالب يده وسأل: «${question}». أجب في جملتين إلى 4 جمل قصيرة.`,
+  }[kind];
+  if (!ask) return;
+  t._helping = true;
+  const wasPlaying = t.playing;
+  if (wasPlaying) teacherToggle();
+  document.querySelectorAll('#teacher-overlay .tch-help button').forEach(b => { b.disabled = true; });
+  _tchWait(true);
+  try { window.kvThink && window.kvThink(); } catch (_) {}
+  const done = () => {
+    t._helping = false; _tchWait(false);
+    document.querySelectorAll('#teacher-overlay .tch-help button').forEach(b => { b.disabled = false; });
+  };
+  try {
+    const g = gradeToAPI();
+    const r = await req('/chat', 'POST', { messages: [{ role: 'user', content: ctx + ask + rules }], subject: (S.lessonSubject && S.lessonSubject.name) || '', country: S.curriculum, curriculum: g.curriculum, stage: g.stage, grade: g.grade });
+    let d = String((r && (r.content || r.reply || r.message)) || '').trim();
+    const cut = d.replace(/^\s*[^\n.!?؟]{0,40}[!！]\s*/, '');      // drop an opening greeting
+    if (cut.length > 20) d = cut;
+    const built = _tchBuild(d, !en);
+    if (_teacherState !== t) return;                       // the lesson was closed or replaced meanwhile
+    if (!built.sentences.length) throw new Error('empty');
+    built.html[0] = (kind === 'ask' ? `<span class="tch-q">✋ ${esc(question)}</span>` : `<span class="tch-tag">${kind === 'simple' ? '✨' : '🔄'}</span> `) + built.html[0];
+    _tchInsert(t, i, built);
+    done();
+    // straight into the answer: the board keeps the current line and adds the new ones
+    t.idx = i + 1;
+    const board = document.getElementById('tch-board-lines');
+    if (board && board.children.length !== t.idx) board._st = null;      // force a clean rewrite
+    if (!t.playing) { t.playing = true; _primeTeacherAudio(); const b = document.getElementById('tch-play'); if (b) b.innerHTML = '⏸️ ' + (en ? 'Pause' : 'إيقاف'); }
+    teacherSpeakCurrent();
+  } catch (_) {
+    if (_teacherState !== t) return;
+    done();
+    showToast(en ? 'Could not get an answer. Please try again.' : 'تعذّر الحصول على إجابة. حاول مرة أخرى.', 'error');
+    if (wasPlaying && !t.playing) teacherToggle();
+  }
+}
+// Raise hand: a small box on the board to type the question in.
+function teacherAskOpen() {
+  const t = _teacherState, board = document.querySelector('#teacher-overlay .tch-board');
+  if (!t || t._helping || !board) return;
+  if (document.getElementById('tch-askbox')) { teacherAskClose(); return; }
+  const en = t.en;
+  const box = document.createElement('div');
+  box.id = 'tch-askbox';
+  box._resume = t.playing;
+  if (t.playing) teacherToggle();
+  box.innerHTML = `<div class="tch-ask-h">✋ ${en ? 'Ask ' + teacher().name.en : 'اسأل ' + teacher().name.ar}<button onclick="teacherAskClose()" aria-label="${en ? 'Close' : 'إغلاق'}">✕</button></div>
+    <div class="tch-ask-row"><input id="tch-ask-in" type="text" maxlength="300" autocomplete="off" placeholder="${en ? 'Type your question…' : 'اكتب سؤالك…'}" onkeydown="if(event.key==='Enter')teacherAskSend()">
+    <button class="tch-ask-send" onclick="teacherAskSend()">${en ? 'Send' : 'إرسال'}</button></div>`;
+  board.appendChild(box);
+  const inp = document.getElementById('tch-ask-in'); if (inp) inp.focus();
+}
+function teacherAskClose() {
+  const box = document.getElementById('tch-askbox');
+  if (!box) return;
+  const resume = box._resume;
+  box.remove();
+  if (resume && _teacherState && !_teacherState.playing && !_teacherState._helping) teacherToggle();
+}
+function teacherAskSend() {
+  const inp = document.getElementById('tch-ask-in');
+  const q = inp ? inp.value.trim() : '';
+  if (q.length < 2) { if (inp) inp.focus(); return; }
+  const box = document.getElementById('tch-askbox'); if (box) box.remove();
+  teacherHelp('ask', q);
+}
+
 function showTeacher(text, lines, forceEn) {
   // No device-speech check here: the lesson voice does not need it (see _cancelDeviceSpeech).
   // stop any previous playback/timers so a fresh open never inherits a stale counter
@@ -822,36 +1410,26 @@ function showTeacher(text, lines, forceEn) {
   // The lesson auto-starts once it has been written, long after the tap that asked for
   // it. Unlock the sound now, while this call is still inside that tap.
   _primeTeacherAudio();
-  let sentences;
+  let sentences, html, turns;
   if (Array.isArray(lines) && lines.length) {
     // Explicit lines mode: each line is a ready-made board "slide" — show verbatim, speak as-is.
     sentences = lines.map(s => String(s).trim()).filter(Boolean);
     if (!sentences.length) return;
+    html = sentences.map(l => { const P = _tchExtract(l); return _tchHtml(P.text.replace(/[#*`]+/g, ' '), P.maths, /[\u0600-\u06FF]/.test(l)); });
   } else {
-    const clean = cleanForSpeech(text);
-    if (!clean) return;
-    // split into board lines — one sentence per line (merge only very short fragments)
-    // A dot after a title or abbreviation is not the end of a sentence («Mr. Kareem» was
-    // being cut in two), nor is the dot of a list number.
-    const parts = clean.split(/(?<=[.!?؟…])\s+/).map(s => s.trim()).filter(Boolean)
-      .reduce((acc, p) => {
-        const prev = acc[acc.length - 1];
-        if (prev && /(?:^|\s)(?:Mr|Mrs|Ms|Dr|Prof|St|vs|etc|e\.g|i\.e|No|Fig|Eq|\d{1,2}|[A-Za-z])\.$/.test(prev)) acc[acc.length - 1] = prev + ' ' + p;
-        else acc.push(p);
-        return acc;
-      }, []);
-    sentences = [];
-    let buf = '';
-    for (const p of parts) {
-      const joined = buf ? buf + ' ' + p : p;
-      // keep a line until it's a reasonable length, then break (so the board fills point-by-point)
-      if (buf && joined.length > 95) { sentences.push(buf); buf = p; }
-      else if (joined.length >= 35 || (/[.!?؟…]$/.test(p) && joined.length >= 16)) { sentences.push(joined); buf = ''; }
-      else buf = joined;
-    }
-    if (buf) sentences.push(buf);
+    const arL = typeof forceEn === 'boolean' ? !forceEn : /[\u0600-\u06FF]/.test(String(text));
+    ({ sentences, html, turns } = _tchBuild(text, arL));
+    if (!sentences.length) return;
   }
-  _teacherState = { sentences, idx: 0, playing: false };
+  _teacherState = { sentences, html, idx: 0, playing: false };
+  _tchPlan(_teacherState, turns);
+  // continue where the student stopped (real lessons only, and not when nearly done)
+  _teacherState._key = _tchKey(_teacherState);
+  _tchStarsSync();                 // fetch the account's stars (and send any earned while signed out)
+  if (sentences.length >= 8) {
+    const pos = _tchPosAll()[_teacherState._key];
+    if (pos && pos.i >= 3 && pos.i < sentences.length - 2) { _teacherState.idx = pos.i; _teacherState._resumed = true; }
+  }
   _gemPrefetch(0);                 // the first lines are being made while the student reaches for play
   // Detect the lesson's language from its content (English lessons → English board UI + voice)
   _teacherState.en = (typeof forceEn === 'boolean') ? forceEn : !/[؀-ۿ]/.test(sentences.join(' '));
@@ -886,7 +1464,12 @@ function showTeacher(text, lines, forceEn) {
           <div class="tch-pointer"></div>
         </div>
         <div class="tch-panel">
-          <div class="tch-name">🎓 ${en ? teacher().name.en + ' explains' : teacher().name.ar + ' يشرح'}</div>
+          <div class="tch-name"><span class="tch-stars" id="tch-stars">⭐ 0</span>🎓 ${en ? teacher().name.en + ' explains' : teacher().name.ar + ' يشرح'}</div>
+          <div class="tch-help">
+            <button onclick="teacherHelp('again')">🤔 ${en?'Unclear':'لم أفهم'}</button>
+            <button onclick="teacherHelp('simple')">✨ ${en?'Simpler':'بسّطها'}</button>
+            <button onclick="teacherAskOpen()">✋ ${en?'Ask':'اسأل'}</button>
+          </div>
           <div class="tch-seekrow">
             <input type="range" class="tch-seek" id="tch-seek" min="0" max="${Math.max(0, n - 1)}" value="0" step="1"
                    oninput="teacherSeekPreview(+this.value)" onchange="teacherSeek(+this.value)" aria-label="${en?'Lesson position':'موضع الدرس'}">
@@ -903,6 +1486,13 @@ function showTeacher(text, lines, forceEn) {
     </div>`;
   ov.style.display = 'flex';
   renderTeacherText();
+  if (_teacherState._resumed) {
+    const bd = ov.querySelector('.tch-board'), chip = document.createElement('div');
+    chip.id = 'tch-resume';
+    chip.innerHTML = `↩︎ ${en ? 'Continuing from line ' + (_teacherState.idx + 1) : 'نكمل من السطر ' + (_teacherState.idx + 1)} · <u onclick="teacherRestart()">${en ? 'Start over' : 'ابدأ من الأول'}</u>`;
+    if (bd) bd.appendChild(chip);
+    setTimeout(() => { if (chip.isConnected) chip.remove(); }, 12000);
+  }
   // Kareem first; init3DTeacher() is called from its onerror if the clips are missing
   if (!initVideoTeacher()) init3DTeacher();
 }
@@ -1551,11 +2141,21 @@ function renderTeacherText() {
   const board = document.getElementById('tch-board-lines');
   const pg = document.getElementById('tch-progress');
   if (board) {
-    // Show all sentences up to current as written board lines; current one highlighted + "being written"
-    board.innerHTML = t.sentences.slice(0, t.idx + 1).map((s, i) =>
-      `<div class="tch-line ${i === t.idx ? 'writing' : ''}">• ${s}</div>`
-    ).join('');
-    board.scrollTop = board.scrollHeight;
+    // Lines already on the board stay as they are (and fade back); only the new line is
+    // added. Rewriting the whole board for every sentence made every line flash.
+    const line = i => `<div class="tch-line ${i === t.idx ? 'writing' : 'old'}${t.aside && t.aside[i] ? ' tch-aside' : ''}" data-i="${i}" onclick="teacherSeek(${i})">${t.aside && t.aside[i] ? '' : '• '}${t.meta && t.meta[i] && t.meta[i].turn && !t.meta[i].turn.done && i === t.idx ? t.meta[i].turn.html : (t.html && t.html[i] != null ? t.html[i] : esc(t.sentences[i]))}</div>`;
+    const stale = document.getElementById('tch-quiz'); if (stale) { stale.remove(); t._gate = false; }
+    const n = board.children.length;
+    if (board._st === t && n === t.idx && n > 0) {
+      board.querySelectorAll('.tch-line:not(.old)').forEach(e => { e.classList.remove('writing', 'tch-live'); e.classList.add('old'); });
+      board.insertAdjacentHTML('beforeend', line(t.idx));
+    } else if (board._st === t && n === t.idx + 1 && board.lastElementChild.classList.contains('writing')) {
+      board.lastElementChild.classList.remove('tch-live');          // same line again (pause → continue)
+    } else {
+      board.innerHTML = t.sentences.slice(0, t.idx + 1).map((x, i) => line(i)).join('');
+      board._st = t;
+    }
+    board.scrollTo ? board.scrollTo({ top: board.scrollHeight, behavior: 'smooth' }) : (board.scrollTop = board.scrollHeight);
   }
   if (pg) pg.textContent = `${Math.min(t.idx + 1, t.sentences.length)} / ${t.sentences.length}`;
   const sk = document.getElementById('tch-seek');
@@ -1565,7 +2165,12 @@ function renderTeacherText() {
 function teacherSpeakCurrent() {
   const t = _teacherState;
   if (t.idx >= t.sentences.length) { teacherStop(); return; }
+  t._gate = false;
   renderTeacherText();
+  _tchPosSave(t);
+  // the question for an upcoming quick check is written while the lines before it are read
+  if (t.meta) for (let j = t.idx; j <= t.idx + 2 && j < t.meta.length; j++) if (t.meta[j] && t.meta[j].check && !t.meta[j].check.done) _tchCheckLoad(t, j);
+  if (t.playing && _tchTurnGate(t.idx)) return;
   ensureVoices(() => _teacherSpeakNow());
 }
 function _teacherSpeakNow() {
@@ -1587,6 +2192,7 @@ function _teacherSpeakNow() {
   const av = document.getElementById('tch-avatar');
   const advance = () => {
     if (!fresh()) return;                 // a line that was skipped or paused must not advance
+    if (_tchCheckGate(_teacherState.idx)) return;   // a quick check takes over and resumes the lesson itself
     _teacherState.idx++;
     if (_teacherState.idx < _teacherState.sentences.length) teacherSpeakCurrent();
     else teacherStop(true);
@@ -1627,6 +2233,7 @@ function _teacherSpeakNow() {
     const mySrc = audio.src;                      // as the browser resolved it
     try { audio.defaultPlaybackRate = audio.playbackRate = _tchRate(); } catch (_) {}   // a new src resets the rate
     audio.play().catch(e => { if (!e || e.name !== 'AbortError') onErr(); });
+    _tchKaraoke(audio);
   };
   const silentFallback = () => {
     if (!_teacherState._warnedNoVoice) {
@@ -1726,7 +2333,7 @@ function teacherToggle() {
   } else {
     t.playing = true;
     _primeTeacherAudio();               // must run inside this tap
-    if (btn) btn.innerHTML = '⏸️ ' + (_teacherState.en?'Pause':'إيقاف مؤقت');
+    if (btn) btn.innerHTML = '⏸️ ' + (_teacherState.en?'Pause':'إيقاف');
     teacherSpeakCurrent();
   }
 }
@@ -1775,7 +2382,12 @@ function teacherStop(finished) {
   _teacher3DGesture(false);
   const btn = document.getElementById('tch-play');
   if (btn) btn.innerHTML = (finished ? '🔁 ' : '▶️ ') + (finished ? (_teacherState.en?'Replay':'أعد الشرح') : (_teacherState.en?'Continue':'أكمل'));
-  if (finished) _teacherState.idx = 0;
+  if (finished) {
+    const t = _teacherState;
+    t.idx = 0;
+    _tchPosSave(t, true);
+    if (t.sentences.length >= 4 && document.getElementById('tch-board-lines')) { _tchReact('celebrate'); _tchSummary(t); }
+  }
 }
 
 function closeTeacher() {
@@ -27178,17 +27790,36 @@ async function teachChapterOnBoard() {
     const curData = CURRICULA[S.curriculum] || CURRICULA.egypt;
     const gradeData = (curData.grades && (curData.grades[S.grade] || Object.values(curData.grades)[0])) || { label:'' };
     const prompt = isEn
-      ? `You are Mr. Kareem, an expert teacher explaining to a student. Explain the lesson "${S.lessonChapter}" in ${S.lessonSubject.name} for ${curData.label} ${gradeData.label} clearly and simply, as a teacher speaking aloud. Use short clear sentences. Cover the key concepts, give 2-3 worked examples, and end with a quick summary. No headings symbols, just clear spoken explanation. IMPORTANT: Respond ONLY in English. Do not use any Arabic words at all.`
-      : `اشرح درس "${S.lessonChapter}" في مادة ${S.lessonSubject.name} — ${curData.label} ${gradeData.label} بأسلوب معلّم يتحدث للطلاب على السبورة. استخدم جملاً قصيرة وواضحة. اشرح المفاهيم الأساسية، أعطِ مثالين أو ثلاثة محلولة خطوة بخطوة، واختم بملخص سريع. ابدأ فوراً دون أسئلة. لا تستخدم رموز عناوين، فقط شرح واضح مسموع.`;
+      ? `You are Mr. Kareem, an expert teacher explaining to a student. Explain the lesson "${S.lessonChapter}" in ${S.lessonSubject.name} for ${curData.label} ${gradeData.label} clearly and simply, as a teacher speaking aloud. Use short clear sentences. Cover the key concepts, give 2-3 worked examples, and end with a quick summary. No headings symbols, just clear spoken explanation. Put the 4 to 6 most important terms in **double asterisks** the first time each one appears, and write every formula between $ signs. IMPORTANT: Respond ONLY in English. Do not use any Arabic words at all.`
+      : `اشرح درس "${S.lessonChapter}" في مادة ${S.lessonSubject.name} — ${curData.label} ${gradeData.label} بأسلوب معلّم يتحدث للطلاب على السبورة. استخدم جملاً قصيرة وواضحة. اشرح المفاهيم الأساسية، أعطِ مثالين أو ثلاثة محلولة خطوة بخطوة، واختم بملخص سريع. ابدأ فوراً دون أسئلة. لا تستخدم رموز عناوين، فقط شرح واضح مسموع. ضع أهم 4 إلى 6 مصطلحات بين **نجمتين** عند أول ظهور لكل منها، واكتب كل صيغة رياضية بين علامتي $.`;
     const { stage, grade, curriculum } = gradeToAPI();
-    const d = await req('/chat', 'POST', {
-      messages: [{ role: 'user', content: prompt }],
-      subject: S.lessonSubject.name, country: S.curriculum, curriculum, stage, grade,
-    });
-    const content = d.content || d.reply || d.message || '';
+    // The spoken lesson is kept on this device for 14 days: reopening the chapter shows the
+    // same lesson (so "continue where you stopped" fits) and costs no new AI request.
+    const tlKey = 'oz_tl2_' + [S.curriculum, S.grade, S.lessonSubject.name, S.lessonChapter, isEn ? 'en' : 'ar'].join('|');
+    let content = '';
+    try { const c = JSON.parse(localStorage.getItem(tlKey) || 'null'); if (c && c.c && Date.now() - c.t < 14 * 864e5) content = c.c; } catch (_) {}
+    const fromCache = !!content;
+    if (!content) {
+      const d = await req('/chat', 'POST', {
+        messages: [{ role: 'user', content: prompt }],
+        subject: S.lessonSubject.name, country: S.curriculum, curriculum, stage, grade,
+      });
+      content = d.content || d.reply || d.message || '';
+    }
     if (content) {
       S.lessonContent = content;
       showTeacher(content, null, isEn);            // reopen board with the real lesson (UI language = curriculum)
+      if (!fromCache && _teacherState.sentences.length >= 8) { try { localStorage.setItem(tlKey, JSON.stringify({ t: Date.now(), c: content })); } catch (_) {} }
+      // a stored lesson can be swapped for a fresh one: button at the top and on the end card
+      _teacherState._tlKey = tlKey;
+      const card = document.querySelector('#teacher-overlay .tch-card');
+      if (card && !document.getElementById('tch-new')) {
+        const nb = document.createElement('button');
+        nb.id = 'tch-new'; nb.className = 'tch-close tch-new'; nb.textContent = '✨';
+        nb.title = isEn ? 'New lesson' : 'درس جديد'; nb.setAttribute('aria-label', nb.title);
+        nb.onclick = teacherNewLesson;
+        card.appendChild(nb);
+      }
       setTimeout(() => { if (document.getElementById('tch-play')) teacherToggle(); }, 300); // auto-start speaking
     } else {
       const pb = document.getElementById('tch-play');
@@ -29147,7 +29778,7 @@ function bind() {
     .tchf .tch-card{max-width:none;width:100vw;height:100vh;height:100dvh;border-radius:0;border:0;padding:8px;display:flex;flex-direction:column;gap:8px;box-shadow:none;box-sizing:border-box}
     .tchf .tch-classroom{flex:1;min-height:0;margin:0;display:flex}
     .tchf .tch-board{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;padding:16px 18px 26px;text-align:start}
-    .tchf .tch-board-title{padding-inline-start:84px}
+    .tchf .tch-board-title{padding-inline-start:122px}
     .tchf .tch-board-lines{flex:1;min-height:0;max-height:none;padding-left:0}
     .tchf .tch-line{font-size:clamp(15px,2.3vh,22px)}
     .tchf .tch-line.writing{border-right:0;padding-right:0;border-inline-start:3px solid #fff39a;padding-inline-start:10px}
@@ -29155,17 +29786,71 @@ function bind() {
     .tchf .tch-teacher-wrap{position:relative;left:auto;bottom:auto;flex:none;width:126px;height:164px;border-radius:14px;overflow:hidden;background:#0F172A;box-shadow:0 0 0 2px rgba(245,158,11,.5)}
     .tchf .tch-teacher-wrap .kv{object-fit:cover;object-position:top center}
     .tchf .tch-pointer{display:none}
-    .tchf .tch-panel{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;justify-content:flex-end}
-    .tchf .tch-name{margin:0;font-size:14px;text-align:start}
+    .tchf .tch-panel{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;justify-content:flex-end}
+    .tchf .tch-name{margin:0;font-size:13px;text-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .tchf .tch-seekrow{display:flex;align-items:center;gap:8px}
     .tchf .tch-seek{flex:1;min-width:0;accent-color:#F59E0B;height:22px}
     .tchf .tch-progress{margin:0;font-size:12px;white-space:nowrap}
     .tchf .tch-controls{margin:0;gap:6px;justify-content:stretch}
     .tchf .tch-btn{flex:1;padding:11px 4px;min-width:0}
-    .tchf .tch-play{flex:2.4;padding:11px 6px;white-space:nowrap}
+    .tchf .tch-play{flex:3.2;padding:11px 4px;white-space:nowrap;font-size:13px}
     .tchf .tch-speed{font-weight:800;font-size:13px}
     .tchf .tch-close{top:20px;left:auto;inset-inline-start:20px}
     .tchf .tch-fs{inset-inline-start:58px}
+    .tchf .tch-new{inset-inline-start:96px}
+    .tchf .tch-help{display:flex;gap:5px}
+    .tchf .tch-help button{flex:1;min-width:0;background:#1e293b;border:1px solid #334155;color:#e2e8f0;border-radius:10px;padding:7px 2px;font:700 11.5px Cairo,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .tchf .tch-help button:disabled{opacity:.45}
+    .tch-line.tch-aside{color:#bfe9ff;border-inline-start:3px solid #38bdf8;padding-inline-start:10px}
+    .tch-line.tch-aside.writing{color:#e0f4ff;border-inline-start-color:#7dd3fc}
+    .tch-q{display:block;color:#fcd34d;font-weight:800;margin-bottom:2px}
+    #tch-wait{position:absolute;left:50%;transform:translateX(-50%);bottom:24px;background:#0f172af0;border:1px solid #475569;border-radius:999px;padding:7px 16px;color:#e2e8f0;font-size:13px;z-index:6;white-space:nowrap}
+    #tch-askbox{position:absolute;left:10px;right:10px;bottom:22px;background:#0f172af5;border:1px solid #f59e0b;border-radius:14px;padding:10px 12px;z-index:7;text-align:start;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+    .tch-ask-h{color:#fcd34d;font-weight:800;font-size:14px;margin-bottom:8px}
+    .tch-ask-h button{float:inline-end;background:none;border:0;color:#94a3b8;font-size:16px;cursor:pointer}
+    .tch-ask-row{display:flex;gap:6px}
+    .tch-ask-row input{flex:1;min-width:0;background:#1e293b;border:1px solid #334155;border-radius:10px;padding:10px;color:#fff;font:16px Cairo,sans-serif}
+    .tch-ask-send{background:#f59e0b;border:0;border-radius:10px;padding:0 14px;font:800 14px Cairo,sans-serif;color:#1f2937;cursor:pointer}
+    #tch-quiz{position:absolute;left:10px;right:10px;bottom:22px;background:#0f172af7;border:1px solid #a78bfa;border-radius:16px;padding:12px 14px;z-index:7;text-align:start;box-shadow:0 10px 30px rgba(0,0,0,.55);max-height:80%;overflow:auto;animation:tch-fadein .3s ease}
+    #tch-quiz.tch-turn{border-color:#34d399}
+    #tch-quiz.tch-sum{border-color:#fbbf24;text-align:center}
+    .tch-sum .tch-quiz-h{color:#fde68a;font-size:16px}
+    .tch-sum-score{font-size:30px;font-weight:900;color:#fff}
+    .tch-sum-sub{color:#cbd5e1;font-size:13px;margin-bottom:4px}
+    .tch-sum-sub b{color:#fde68a}
+    .tch-sum-h{color:#c4b5fd;font-weight:800;font-size:13px;margin:8px 0 4px;text-align:start}
+    .tch-sum-miss{background:#1e293b;border-radius:10px;padding:7px 10px;margin-bottom:5px;color:#e2e8f0;font-size:13px;line-height:1.7;text-align:start}
+    .tch-sum-miss .tch-sum-ok{display:block;color:#6ee7b7;font-weight:700}
+    .tch-sum-btns{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px}
+    .tch-sum-btns button{background:#1e293b;border:1px solid #475569;color:#f1f5f9;border-radius:10px;padding:9px 12px;font:700 13px Cairo,sans-serif;cursor:pointer}
+    .tch-sum-btns button.tch-ask-send{background:#f59e0b;border:0;color:#1f2937}
+    .tch-stars{float:inline-end;color:#fde68a;font-weight:800;display:inline-block}
+    .tch-stars.pop{animation:tch-pop .5s ease}
+    @keyframes tch-pop{40%{transform:scale(1.6)}}
+    #tch-resume{position:absolute;top:58px;left:50%;transform:translateX(-50%);background:#0f172af0;border:1px solid #475569;border-radius:999px;padding:6px 14px;color:#e2e8f0;font-size:12.5px;z-index:6;white-space:nowrap}
+    #tch-resume u{color:#7dd3fc;cursor:pointer}
+    .tch-quiz-h{color:#c4b5fd;font-weight:800;font-size:14px;margin-bottom:6px}
+    .tch-turn .tch-quiz-h{color:#6ee7b7}
+    .tch-quiz-h button{float:inline-end;background:none;border:0;color:#94a3b8;font:12px Cairo,sans-serif;cursor:pointer;text-decoration:underline}
+    .tch-quiz-q{color:#f1f5f9;font-size:15px;line-height:1.8;font-weight:700;margin-bottom:10px}
+    .tch-turn-f{display:block;font-size:20px;margin-top:4px;color:#fff39a}
+    .tch-quiz-opts{display:flex;flex-direction:column;gap:7px}
+    .tch-quiz-opts button{background:#1e293b;border:1px solid #475569;color:#f1f5f9;border-radius:11px;padding:10px 12px;font:600 14px Cairo,sans-serif;text-align:start;cursor:pointer;line-height:1.6}
+    .tch-quiz-opts button.ok{background:#065f46;border-color:#34d399}
+    .tch-quiz-opts button.no{background:#7f1d1d;border-color:#f87171}
+    .tch-quiz-msg{min-height:22px;margin-top:8px;color:#fde68a;font-weight:700;font-size:13.5px}
+    .tch-line{cursor:pointer}
+    .tch-line.old{animation:none;opacity:.6;transition:opacity .6s}
+    .tch-line.old:nth-last-child(2){opacity:.8}
+    .tch-line.tch-live .tw{opacity:.5;transition:opacity .2s}
+    .tch-line.tch-live .tw.said{opacity:1}
+    .tch-math{direction:ltr;unicode-bidi:isolate;display:inline-block}
+    .tch-line .katex{font-size:1.08em;color:inherit}
+    .tch-term{border-bottom:2px dotted #7dd3fc;color:#bae6fd}
+    .tch-line.writing .tch-term{color:#bae6fd}
+    #tch-def{position:absolute;left:10px;right:10px;bottom:22px;background:#0f172af5;border:1px solid #38bdf8;border-radius:14px;padding:12px 14px;color:#e2e8f0;font-size:14px;line-height:1.8;z-index:6;text-align:start;max-height:55%;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+    #tch-def b{color:#7dd3fc;font-size:15px}
+    #tch-def button{float:inline-end;background:none;border:0;color:#94a3b8;font-size:16px;cursor:pointer;padding:0 4px}
     #teacher-overlay.tchf.tch-compact{padding:14px;background:rgba(8,12,24,.88)}
     .tchf.tch-compact .tch-card{width:min(960px,100%);height:min(88vh,780px);height:min(88dvh,780px);border-radius:22px;border:1px solid var(--border);padding:12px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
     @media (min-width:900px) and (min-aspect-ratio:1/1){
