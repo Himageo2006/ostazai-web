@@ -1314,7 +1314,7 @@ function kareemSay(name, opts) {
 // Bump a teacher's number when their reaction clips are re-rendered: the file names never
 // change, so returning visitors would otherwise keep the cached old clip. Mariam v2
 // (2026-09-16) = her speaking reactions re-voiced from ElevenLabs "Rachel" to her free app voice.
-const TEACHER_REACT_V = { kareem: '2', mariam: '4' };
+const TEACHER_REACT_V = { kareem: '3', mariam: '5' };
 window.kareemSay = kareemSay;
 
 /* ── Landing hero: Kareem's spoken introduction ──────────────────────────────
