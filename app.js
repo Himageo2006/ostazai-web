@@ -861,15 +861,26 @@ function _tchKaraoke(audio) {
   if (!ws.length) return;
   let tot = 0;
   const start = ws.map(w => { const a = tot; tot += (+w.dataset.k || 1) + 1; return a; });
+  // Every line is played through the SAME audio element, so "is this still my audio" can
+  // never end this loop. It has to stop when the clip changes or the line is no longer the
+  // one being read; without that, one loop per line kept running for the rest of the
+  // lesson, rewriting every earlier line 60 times a second, and phones ground to a halt.
+  const src = audio.src;
+  let shown = -1;
   const tick = () => {
-    if (!_teacherState || _teacherState._audio !== audio || !line.isConnected) return;
+    if (!_teacherState || _teacherState._audio !== audio || audio.src !== src || !line.isConnected || !line.classList.contains('writing')) return;
     const d = audio.duration;
     if (d > 0 && isFinite(d)) {
-      line.classList.add('tch-live');
       const lim = Math.min(1, (audio.currentTime + 0.1) / Math.max(0.3, d - 0.2)) * tot;
-      ws.forEach((w, i) => w.classList.toggle('said', audio.ended || start[i] < lim));
+      let n = 0; while (n < ws.length && (audio.ended || start[n] < lim)) n++;
+      if (n !== shown) {                       // touch the page only when a new word lights up
+        if (shown < 0) line.classList.add('tch-live');
+        for (let i = Math.max(0, shown); i < n; i++) ws[i].classList.add('said');
+        shown = n;
+      }
     }
-    if (!audio.ended) requestAnimationFrame(tick);
+    if (!audio.ended && !audio.paused) requestAnimationFrame(tick);
+    else if (!audio.ended) setTimeout(tick, 250);          // paused or still loading: look again shortly
   };
   requestAnimationFrame(tick);
 }
@@ -1157,7 +1168,10 @@ async function _tchStarsSync() {
   _tchStarsBusy = true;
   const send = Math.min(60, _tchStarsPending());
   try {
-    const r = await req('/leaderboard/stars', 'POST', { add: send }, 0);      // no retry: a repeat would add twice
+    // A plain fetch, not req(): req() signs the student out on any refusal, and a stars
+    // sync must never be able to throw anyone out of a lesson. No retry: a repeat would add twice.
+    const resp = await fetch(`${API}/leaderboard/stars`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${S.token}` }, body: JSON.stringify({ add: send }) });
+    const r = resp.ok ? await resp.json() : null;
     if (r && typeof r.stars === 'number') {
       const left = Math.max(0, _tchStarsPending() - send);
       localStorage.setItem('oz_stars_pending', String(left));
