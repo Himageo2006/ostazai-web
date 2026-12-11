@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>حمّل تطبيق أستاذي مجاناً | Ostazzi</title>
+<meta name="description" content="أستاذي: مدرّسك الخاص في أي وقت. شرح أي درس على السبّورة بالصوت والصورة، كتب الوزارة، امتحانات وملخّصات. حمّل التطبيق مجاناً على أندرويد وآيفون."/>
+<meta property="og:title" content="حمّل تطبيق أستاذي مجاناً"/>
+<meta property="og:description" content="مدرّسك الخاص في أي وقت: شرح بالصوت والصورة، كتب الوزارة، امتحانات وملخّصات."/>
+<meta property="og:image" content="https://ostazzai.com/assets/download/hero.jpg"/>
+<meta property="og:url" content="https://ostazzai.com/download.html"/>
+<link rel="canonical" href="https://ostazzai.com/download.html"/>
+<link rel="icon" href="assets/download/logo.png"/>
+<meta name="theme-color" content="#1f54de"/>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:#0f1f4d;color:#fff;min-height:100vh;display:flex;justify-content:center}
+main{width:100%;max-width:560px;padding:20px 18px 32px;text-align:center}
+.brand{display:flex;align-items:center;justify-content:center;gap:10px;margin:4px 0 14px}
+.brand img{width:44px;height:44px;border-radius:12px}
+.brand b{font-size:22px}
+.hero{width:100%;height:auto;border-radius:18px;display:block;background:#1f54de}
+h1{font-size:26px;line-height:1.5;margin:18px 0 6px}
+p.sub{font-size:16px;line-height:1.8;color:#cfdcff;margin:0 0 18px}
+.btns{display:flex;flex-direction:column;gap:12px}
+a.btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:58px;padding:12px 16px;border-radius:14px;font-size:18px;font-weight:700;text-decoration:none;color:#0f1f4d;background:#fff}
+a.btn.first{background:#ffc93c}
+a.btn.web{background:transparent;color:#fff;border:2px solid #5b83ef;font-weight:600;font-size:16px;min-height:50px}
+a.btn:focus-visible{outline:3px solid #ffc93c;outline-offset:3px}
+ul{list-style:none;padding:0;margin:22px 0 0;text-align:right;display:grid;gap:10px}
+li{background:#17306f;border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.7}
+footer{margin-top:22px;font-size:13px;color:#9db3ee}
+footer a{color:#cfdcff}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><img src="assets/download/logo.png" alt="" width="44" height="44"/><b>أستاذي · Ostazzi</b></div>
+  <img class="hero" src="assets/download/hero.jpg" alt="الأستاذ كريم والأستاذة مريم، مدرّسا أستاذي" width="1200" height="527"/>
+  <h1>مدرّسك الخاص في أي وقت</h1>
+  <p class="sub">شرح أي درس على السبّورة بالصوت والصورة، مع كتب الوزارة وامتحانات وملخّصات. ابدأ مجاناً.</p>
+  <div class="btns" id="btns">
+    <a class="btn" id="b-android" href="https://play.google.com/store/apps/details?id=com.ostazai.app">📱 حمّل على أندرويد (Google Play)</a>
+    <a class="btn" id="b-ios" href="https://apps.apple.com/app/id6779545840">🍎 حمّل على آيفون (App Store)</a>
+    <a class="btn web" href="https://ostazzai.com/">🌐 أو ذاكر من الموقع على أي جهاز</a>
+  </div>
+  <ul>
+    <li>🎓 مدرّس يشرح لك الدرس خطوة بخطوة، ولو مش فاهم يبسّطها لك</li>
+    <li>✋ اسأل في أي وقت، وبعد كل جزء سؤال سريع تتأكد بيه إنك فهمت</li>
+    <li>📚 كتب الوزارة، امتحانات، بطاقات مراجعة وملخّصات في مكان واحد</li>
+  </ul>
+  <footer><a href="privacy.html">سياسة الخصوصية</a> · <a href="terms.html">الشروط</a></footer>
+</main>
+<script>
+// put the store that matches this phone first
+(function(){
+  var ua=navigator.userAgent||'', box=document.getElementById('btns');
+  var ios=/iPhone|iPad|iPod/i.test(ua), a=document.getElementById('b-android'), i=document.getElementById('b-ios');
+  if(ios){ box.insertBefore(i,a); i.className='btn first'; } else { a.className='btn first'; }
+})();
+</script>
+</body>
+</html>
