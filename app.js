@@ -456,16 +456,42 @@ async function req(path, method='GET', body=null, retries=1) {
 }
 
 /* ── Animated Teacher Avatar: "أستاذ كريم" explains lessons with voice ── */
+// Maths written as $...$ is turned into words the teacher can say, not deleted: a maths
+// lesson with every formula removed reads as «للعدد تكتب على الصورة ، وتعني…».
+function _mathToWords(m, ar) {
+  const W = ar
+    ? { pow: ' أس ', sq: ' تربيع ', cu: ' تكعيب ', over: ' على ', root: ' جذر ', lt: ' أصغر من ', gt: ' أكبر من ', le: ' أصغر من أو يساوي ', ge: ' أكبر من أو يساوي ', ne: ' لا يساوي ', pm: ' زائد أو ناقص ' }
+    : { pow: ' to the power ', sq: ' squared ', cu: ' cubed ', over: ' over ', root: ' the square root of ', lt: ' is less than ', gt: ' is greater than ', le: ' is at most ', ge: ' is at least ', ne: ' is not equal to ', pm: ' plus or minus ' };
+  let t = String(m);
+  for (let i = 0; i < 3; i++) t = t.replace(/\\d?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (x, p, q) => ' ' + p + W.over + q + ' ');
+  return t
+    .replace(/\\sqrt\s*\{([^{}]*)\}/g, (x, p) => W.root + p + ' ')
+    .replace(/\\(times|cdot)/g, ' × ').replace(/\\div/g, ' ÷ ')
+    .replace(/\\(neq|ne)(?![a-z])/g, W.ne).replace(/\\(leq|le)(?![a-z])/g, W.le).replace(/\\(geq|ge)(?![a-z])/g, W.ge)
+    .replace(/\\pm/g, W.pm)
+    .replace(/\\(text|mathrm|mathbf)\s*\{([^{}]*)\}/g, ' $2 ')
+    .replace(/\\[a-zA-Z]+/g, ' ').replace(/\\./g, ' ')
+    .replace(/\^\s*\{?\s*2\s*\}?(?![0-9])/g, W.sq).replace(/\^\s*\{?\s*3\s*\}?(?![0-9])/g, W.cu)
+    .replace(/\^\s*\{([^{}]*)\}/g, (x, p) => W.pow + p + ' ').replace(/\^/g, W.pow)
+    .replace(/_\s*\{([^{}]*)\}/g, ' $1 ').replace(/[{}_]/g, ' ')
+    .replace(/≠/g, W.ne).replace(/≤/g, W.le).replace(/≥/g, W.ge).replace(/±/g, W.pm)
+    .replace(/</g, W.lt).replace(/>/g, W.gt);
+}
 function cleanForSpeech(text) {
+  const ar = /[\u0600-\u06FF]/.test(String(text));
   return String(text)
     .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/[#*_`>|]+/g, ' ')
-    .replace(/\$\$?[^$]*\$\$?/g, ' ')
+    // Maths first, so a «<» inside a formula is never mistaken for the start of an HTML tag.
+    // (It was: «$n < 0$ … $m > n$» deleted everything between the two signs, and a whole
+    // lesson could shrink to its title.)
+    .replace(/\$\$([^$]*)\$\$/g, (x, m) => ' ' + _mathToWords(m, ar) + ' ')
+    .replace(/\$([^$\n]{1,200})\$/g, (x, m) => ' ' + _mathToWords(m, ar) + ' ')
+    .replace(/<\/?[a-zA-Z][^<>]*>/g, ' ')            // real tags only
+    .replace(/[#*_`>|<$]+/g, ' ')
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, ' ')
-    .replace(/[×÷=+]/g, m => ({'×':' في ','÷':' على ','=':' يساوي ','+':' زائد '}[m]))
-    .replace(/(\d)\s*[-−]\s*(\d)/g, '$1 ناقص $2')   // 5-3 → «5 ناقص 3» (only between numbers)
-    .replace(/%/g, ' بالمئة ')
+    .replace(/[×÷=+]/g, m => (ar ? {'×':' في ','÷':' على ','=':' يساوي ','+':' زائد '} : {'×':' times ','÷':' divided by ','=':' equals ','+':' plus '})[m])
+    .replace(/(\d)\s*[-−]\s*(\d)/g, ar ? '$1 ناقص $2' : '$1 minus $2')   // 5-3 → «5 ناقص 3» (only between numbers)
+    .replace(/%/g, ar ? ' بالمئة ' : ' percent ')
     .replace(/\s+/g, ' ').trim();
 }
 
