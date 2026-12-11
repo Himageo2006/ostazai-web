@@ -831,14 +831,22 @@ function showTeacher(text, lines, forceEn) {
     const clean = cleanForSpeech(text);
     if (!clean) return;
     // split into board lines — one sentence per line (merge only very short fragments)
-    const parts = clean.split(/(?<=[.!?؟…:])\s+/).map(s => s.trim()).filter(Boolean);
+    // A dot after a title or abbreviation is not the end of a sentence («Mr. Kareem» was
+    // being cut in two), nor is the dot of a list number.
+    const parts = clean.split(/(?<=[.!?؟…])\s+/).map(s => s.trim()).filter(Boolean)
+      .reduce((acc, p) => {
+        const prev = acc[acc.length - 1];
+        if (prev && /(?:^|\s)(?:Mr|Mrs|Ms|Dr|Prof|St|vs|etc|e\.g|i\.e|No|Fig|Eq|\d{1,2}|[A-Za-z])\.$/.test(prev)) acc[acc.length - 1] = prev + ' ' + p;
+        else acc.push(p);
+        return acc;
+      }, []);
     sentences = [];
     let buf = '';
     for (const p of parts) {
       const joined = buf ? buf + ' ' + p : p;
       // keep a line until it's a reasonable length, then break (so the board fills point-by-point)
       if (buf && joined.length > 95) { sentences.push(buf); buf = p; }
-      else if (joined.length >= 35 || /[.!?؟…]$/.test(p)) { sentences.push(joined); buf = ''; }
+      else if (joined.length >= 35 || (/[.!?؟…]$/.test(p) && joined.length >= 16)) { sentences.push(joined); buf = ''; }
       else buf = joined;
     }
     if (buf) sentences.push(buf);
@@ -854,31 +862,44 @@ function showTeacher(text, lines, forceEn) {
     ov.id = 'teacher-overlay';
     document.body.appendChild(ov);
   }
+  // Full-screen classroom (2026-12-11): the board takes the whole screen, the teacher stands
+  // on a stage strip under it (beside it on wide screens) so he never covers the writing.
+  const en = _teacherState.en, n = _teacherState.sentences.length;
+  ov.className = 'tchf' + (_tchCompact() ? ' tch-compact' : '');
   ov.innerHTML = `
-    <div class="tch-card">
-      <button class="tch-close" onclick="closeTeacher()">✕</button>
+    <div class="tch-card" dir="${en?'ltr':'rtl'}">
+      <button class="tch-close" onclick="closeTeacher()" aria-label="${en?'Close':'إغلاق'}">✕</button>
+      <button class="tch-close tch-fs" id="tch-fs" onclick="teacherFullToggle()" aria-label="${en?'Full screen':'ملء الشاشة'}">⤢</button>
       <div class="tch-classroom">
-        <!-- Blackboard -->
-        <div class="tch-board">
-          <div class="tch-board-title">📘 ${_teacherState.en?"Today's Lesson":'درس اليوم'}</div>
+        <div class="tch-board" dir="${en?'ltr':'rtl'}">
+          <div class="tch-board-title">📘 ${en?"Today's Lesson":'درس اليوم'}</div>
           <div class="tch-board-lines" id="tch-board-lines"></div>
           <div class="tch-chalk-tray"></div>
         </div>
-        <!-- 3D teacher beside the board — SVG shows by default, 3D replaces it only after it successfully renders -->
+      </div>
+      <div class="tch-stage">
+        <!-- SVG shows by default, the video teacher replaces it once it has loaded -->
         <div class="tch-teacher-wrap" id="tch-teacher-wrap">
           <canvas id="tch-3d-canvas" style="display:none"></canvas>
           <div class="tch-avatar" id="tch-avatar" style="display:none">${TEACHER_SVG}</div>
           <div id="tch-loading" style="position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:30px;color:#bfe3cf;font-size:13px">⏳ ${S.lang==='en'?'Loading…':'تحميل…'}</div>
           <div class="tch-pointer"></div>
         </div>
+        <div class="tch-panel">
+          <div class="tch-name">🎓 ${en ? teacher().name.en + ' explains' : teacher().name.ar + ' يشرح'}</div>
+          <div class="tch-seekrow">
+            <input type="range" class="tch-seek" id="tch-seek" min="0" max="${Math.max(0, n - 1)}" value="0" step="1"
+                   oninput="teacherSeekPreview(+this.value)" onchange="teacherSeek(+this.value)" aria-label="${en?'Lesson position':'موضع الدرس'}">
+            <span class="tch-progress" id="tch-progress" dir="ltr"></span>
+          </div>
+          <div class="tch-controls">
+            <button class="tch-btn" id="tch-prev" onclick="teacherJump(-1)" aria-label="${en?'Previous':'السابق'}">⏮</button>
+            <button class="tch-btn tch-play" id="tch-play" onclick="teacherToggle()">▶️ ${en?'Start':'ابدأ الشرح'}</button>
+            <button class="tch-btn" id="tch-next" onclick="teacherJump(1)" aria-label="${en?'Next':'التالي'}">⏭</button>
+            <button class="tch-btn tch-speed" id="tch-speed" onclick="teacherSpeed()" dir="ltr" aria-label="${en?'Speed':'السرعة'}">${_tchRateLabel()}</button>
+          </div>
+        </div>
       </div>
-      <div class="tch-name">🎓 ${_teacherState.en ? teacher().name.en + ' explains' : teacher().name.ar + ' يشرح'}</div>
-      <div class="tch-controls">
-        <button class="tch-btn" id="tch-prev" onclick="teacherJump(-1)">⏮</button>
-        <button class="tch-btn tch-play" id="tch-play" onclick="teacherToggle()">▶️ ${_teacherState.en?'Start':'ابدأ الشرح'}</button>
-        <button class="tch-btn" id="tch-next" onclick="teacherJump(1)">⏭</button>
-      </div>
-      <div class="tch-progress" id="tch-progress"></div>
     </div>`;
   ov.style.display = 'flex';
   renderTeacherText();
@@ -1537,6 +1558,8 @@ function renderTeacherText() {
     board.scrollTop = board.scrollHeight;
   }
   if (pg) pg.textContent = `${Math.min(t.idx + 1, t.sentences.length)} / ${t.sentences.length}`;
+  const sk = document.getElementById('tch-seek');
+  if (sk && document.activeElement !== sk) sk.value = String(Math.min(t.idx, t.sentences.length - 1));
 }
 
 function teacherSpeakCurrent() {
@@ -1602,6 +1625,7 @@ function _teacherSpeakNow() {
     audio.onerror = () => { if (audio.src === mySrc) onErr(); };
     audio.src = url;
     const mySrc = audio.src;                      // as the browser resolved it
+    try { audio.defaultPlaybackRate = audio.playbackRate = _tchRate(); } catch (_) {}   // a new src resets the rate
     audio.play().catch(e => { if (!e || e.name !== 'AbortError') onErr(); });
   };
   const silentFallback = () => {
@@ -1707,6 +1731,35 @@ function teacherToggle() {
   }
 }
 
+// Drag the progress line: the counter follows the thumb, the lesson jumps when it is let go.
+function teacherSeekPreview(i) {
+  const pg = document.getElementById('tch-progress');
+  if (pg) pg.textContent = `${i + 1} / ${_teacherState.sentences.length}`;
+}
+function teacherSeek(i) {
+  const t = _teacherState;
+  t.idx = Math.max(0, Math.min(t.sentences.length - 1, i | 0));
+  if (t.playing) teacherSpeakCurrent(); else renderTeacherText();
+}
+// Speed: one button that steps through three paces. Kept between lessons.
+const _TCH_RATES = [1, 1.2, 0.85];
+function _tchRate() { const r = parseFloat(localStorage.getItem('oz_tch_rate')); return _TCH_RATES.includes(r) ? r : 1; }
+function _tchRateLabel() { return _tchRate() + '×'; }
+function teacherSpeed() {
+  const r = _TCH_RATES[(_TCH_RATES.indexOf(_tchRate()) + 1) % _TCH_RATES.length];
+  try { localStorage.setItem('oz_tch_rate', String(r)); } catch (_) {}
+  const b = document.getElementById('tch-speed'); if (b) b.textContent = r + '×';
+  const a = _teacherState && _teacherState._audio; if (a) { try { a.playbackRate = r; } catch (_) {} }
+}
+// Full screen is the default; the button shrinks the classroom back to a window.
+function _tchCompact() { try { return localStorage.getItem('oz_tch_compact') === '1'; } catch (_) { return false; } }
+function teacherFullToggle() {
+  const ov = document.getElementById('teacher-overlay'); if (!ov) return;
+  const c = !ov.classList.contains('tch-compact');
+  ov.classList.toggle('tch-compact', c);
+  try { localStorage.setItem('oz_tch_compact', c ? '1' : '0'); } catch (_) {}
+}
+
 function teacherJump(dir) {
   const t = _teacherState;
   t.idx = Math.max(0, Math.min(t.sentences.length - 1, t.idx + dir));
@@ -1721,7 +1774,7 @@ function teacherStop(finished) {
   document.getElementById('tch-avatar')?.classList.remove('talking');
   _teacher3DGesture(false);
   const btn = document.getElementById('tch-play');
-  if (btn) btn.innerHTML = (finished ? '🔁 ' : '▶️ ') + (finished ? (S.lang==='en'?'Replay':'أعد الشرح') : (S.lang==='en'?'Continue':'أكمل'));
+  if (btn) btn.innerHTML = (finished ? '🔁 ' : '▶️ ') + (finished ? (_teacherState.en?'Replay':'أعد الشرح') : (_teacherState.en?'Continue':'أكمل'));
   if (finished) _teacherState.idx = 0;
 }
 
@@ -29088,6 +29141,41 @@ function bind() {
       .tch-teacher-wrap .tch-avatar,.tch-teacher-wrap .tch-avatar svg{width:120px;height:200px}
       #tch-3d-canvas{width:110px;height:165px}
       #tch-img{height:170px;max-width:120px}
+    }
+    /* ── Full-screen classroom ── */
+    #teacher-overlay.tchf{padding:0;background:#0b1220}
+    .tchf .tch-card{max-width:none;width:100vw;height:100vh;height:100dvh;border-radius:0;border:0;padding:8px;display:flex;flex-direction:column;gap:8px;box-shadow:none;box-sizing:border-box}
+    .tchf .tch-classroom{flex:1;min-height:0;margin:0;display:flex}
+    .tchf .tch-board{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;padding:16px 18px 26px;text-align:start}
+    .tchf .tch-board-title{padding-inline-start:84px}
+    .tchf .tch-board-lines{flex:1;min-height:0;max-height:none;padding-left:0}
+    .tchf .tch-line{font-size:clamp(15px,2.3vh,22px)}
+    .tchf .tch-line.writing{border-right:0;padding-right:0;border-inline-start:3px solid #fff39a;padding-inline-start:10px}
+    .tchf .tch-stage{display:flex;align-items:stretch;gap:10px;flex:none}
+    .tchf .tch-teacher-wrap{position:relative;left:auto;bottom:auto;flex:none;width:126px;height:164px;border-radius:14px;overflow:hidden;background:#0F172A;box-shadow:0 0 0 2px rgba(245,158,11,.5)}
+    .tchf .tch-teacher-wrap .kv{object-fit:cover;object-position:top center}
+    .tchf .tch-pointer{display:none}
+    .tchf .tch-panel{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;justify-content:flex-end}
+    .tchf .tch-name{margin:0;font-size:14px;text-align:start}
+    .tchf .tch-seekrow{display:flex;align-items:center;gap:8px}
+    .tchf .tch-seek{flex:1;min-width:0;accent-color:#F59E0B;height:22px}
+    .tchf .tch-progress{margin:0;font-size:12px;white-space:nowrap}
+    .tchf .tch-controls{margin:0;gap:6px;justify-content:stretch}
+    .tchf .tch-btn{flex:1;padding:11px 4px;min-width:0}
+    .tchf .tch-play{flex:2.4;padding:11px 6px;white-space:nowrap}
+    .tchf .tch-speed{font-weight:800;font-size:13px}
+    .tchf .tch-close{top:20px;left:auto;inset-inline-start:20px}
+    .tchf .tch-fs{inset-inline-start:58px}
+    #teacher-overlay.tchf.tch-compact{padding:14px;background:rgba(8,12,24,.88)}
+    .tchf.tch-compact .tch-card{width:min(960px,100%);height:min(88vh,780px);height:min(88dvh,780px);border-radius:22px;border:1px solid var(--border);padding:12px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+    @media (min-width:900px) and (min-aspect-ratio:1/1){
+      .tchf .tch-card{flex-direction:row;padding:12px;gap:12px}
+      .tchf .tch-stage{order:-1;flex-direction:column;width:330px}
+      .tchf .tch-teacher-wrap{width:100%;height:auto;flex:1;min-height:0}
+      .tchf .tch-panel{flex:none}
+      .tchf .tch-name{font-size:16px;text-align:center}
+      .tchf .tch-board{padding:22px 28px 34px}
+      .tchf .tch-board-title{padding-inline-start:0}
     }
     .msg-time{font-size:10px;color:var(--text-muted);margin-top:3px;padding:0 4px}
     .thinking{display:flex;gap:6px;align-items:center;padding:14px}
