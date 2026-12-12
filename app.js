@@ -1466,6 +1466,9 @@ function showTeacher(text, lines, forceEn) {
   // on a stage strip under it (beside it on wide screens) so he never covers the writing.
   const en = _teacherState.en, n = _teacherState.sentences.length;
   ov.className = 'tchf' + (_tchCompact() ? ' tch-compact' : '');
+  // The board has its own teacher on the stage strip: the small floating teacher (shown while
+  // a written lesson is being prepared) must not sit on top of it.
+  document.body.classList.add('tch-open');
   ov.innerHTML = `
     <div class="tch-card" dir="${en?'ltr':'rtl'}">
       <button class="tch-close" onclick="closeTeacher()" aria-label="${en?'Close':'إغلاق'}">✕</button>
@@ -2417,6 +2420,7 @@ function closeTeacher() {
   _dispose3D();
   const ov = document.getElementById('teacher-overlay');
   if (ov) ov.style.display = 'none';
+  document.body.classList.remove('tch-open');
 }
 
 /* ── Text-to-Speech: read AI explanations aloud ── */
@@ -29171,7 +29175,13 @@ function bind() {
     });
   });
   ge('b-gen-lesson')  && ge('b-gen-lesson').addEventListener('click', () => { if (S.lessonContent) S._lessonForceRegen = true; genAILesson(); });
-  ge('b-lesson-teacher') && ge('b-lesson-teacher').addEventListener('click', () => { if (S.lessonContent) showTeacher(S.lessonContent); });
+  ge('b-lesson-teacher') && ge('b-lesson-teacher').addEventListener('click', () => {
+    // While the written lesson is still being written (or failed) its text is only the title:
+    // the board then showed one line and stopped. In that case the teacher gets his own spoken lesson.
+    const body = String(S.lessonContent || '').replace(/^#.*$/gm, '').trim();
+    if (S.lessonLoading || body.length < 200 || String(S.lessonContent).startsWith('❌')) teachChapterOnBoard();
+    else showTeacher(S.lessonContent);
+  });
   ge('b-lesson-ask-ai') && ge('b-lesson-ask-ai').addEventListener('click', () => {
     if (!S.lessonSubject || !S.lessonChapter) return;
     S.screen = 'chat'; S.subject = S.lessonSubject.name; S.messages = [];
@@ -29867,6 +29877,7 @@ function bind() {
                   transition:opacity .25s ease,transform .25s ease;pointer-events:none;
                   box-shadow:0 14px 34px rgba(0,0,0,.5),0 0 0 2px rgba(245,158,11,.55)}
     #kareem-react.on{opacity:1;transform:none}
+    body.tch-open #kareem-react{display:none}
     #kareem-react video{width:100%;aspect-ratio:480/624;object-fit:cover;display:block;background:#0F172A}
     @media (max-width:520px){ #kareem-react{width:104px;bottom:76px} }
     @media (prefers-reduced-motion:reduce){ #kareem-react{transition:none} }
