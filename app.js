@@ -26862,6 +26862,7 @@ function tplUpgrade() {
   }
   // App Store guideline 3.1.1: no external purchase options inside the iOS app
   if (IS_STORE_APP && !isPro) {
+    requestIAPPrices();
     return `
 <div class="screen-header"><div class="screen-title">⭐ ${S.lang==='en'?'Upgrade to Pro':'الترقية إلى Pro'}</div></div>
 <div class="screen-body">
@@ -26878,13 +26879,13 @@ function tplUpgrade() {
       <button onclick="requestIAPPurchase('monthly')"
         style="background:var(--primary);color:#fff;border:none;border-radius:14px;padding:16px;font-size:15px;font-weight:800;cursor:pointer;font-family:Cairo,sans-serif;width:100%">
         📅 ${S.lang==='en'?'Monthly':'شهري'}<br>
-        <span style="font-size:12px;font-weight:600;opacity:.85">$5.99 / ${S.lang==='en'?'month':'شهر'}</span>
+        <span id="iap-price-monthly" style="font-size:12px;font-weight:600;opacity:.85">${iapPriceText('monthly')}</span>
       </button>
       <button onclick="requestIAPPurchase('yearly')"
         style="background:linear-gradient(135deg,#F59E0B,#D97706);color:#fff;border:none;border-radius:14px;padding:16px;font-size:15px;font-weight:800;cursor:pointer;font-family:Cairo,sans-serif;width:100%;position:relative">
         <span style="position:absolute;top:-10px;left:50%;transform:translateX(-50%);background:#10B981;color:#fff;font-size:10px;font-weight:900;padding:2px 10px;border-radius:20px;white-space:nowrap">${S.lang==='en'?'BEST VALUE — SAVE 51%':'الأفضل — وفّر 51%'}</span>
         🔥 ${S.lang==='en'?'Yearly':'سنوي'}<br>
-        <span style="font-size:12px;font-weight:600;opacity:.85">$34.99 / ${S.lang==='en'?'year':'سنة'}</span>
+        <span id="iap-price-yearly" style="font-size:12px;font-weight:600;opacity:.85">${iapPriceText('yearly')}</span>
       </button>
     </div>
 
@@ -27509,7 +27510,35 @@ function requestAppleSignIn() {
 }
 
 // ── Apple IAP (In-App Purchase via RevenueCat) ───────────────────────────────
+// ── Store prices ─────────────────────────────────────────────────────────────
+// The price on the subscribe screen must be the one the store will charge, in the buyer's
+// own currency. App 1.0.4+ reads it from the store and hands it over here; older app
+// versions cannot, and keep the US price text they always showed.
+let _iapPrices = null;
+const IAP_PRICES_SUPPORTED = (() => { try { return window.__OA_IAP_PRICES === true; } catch (_) { return false; } })();
+function iapPriceText(plan) {
+  const per = plan === 'yearly' ? (S.lang === 'en' ? 'year' : 'سنة') : (S.lang === 'en' ? 'month' : 'شهر');
+  if (_iapPrices && _iapPrices[plan]) return esc(_iapPrices[plan]) + ' / ' + per;
+  if (IAP_PRICES_SUPPORTED) return '…';
+  return (plan === 'yearly' ? '$34.99' : '$5.99') + ' / ' + per;
+}
+function requestIAPPrices() {
+  if (!IAP_PRICES_SUPPORTED || _iapPrices || !window.ReactNativeWebView) return;
+  try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'requestIAPPrices' })); } catch (_) {}
+}
+function handleIAPPrices(d) {
+  if (!d || (!d.monthly && !d.yearly)) return;
+  _iapPrices = { monthly: String(d.monthly || '').slice(0, 30), yearly: String(d.yearly || '').slice(0, 30) };
+  for (const p of ['monthly', 'yearly']) { const el = ge('iap-price-' + p); if (el) el.innerHTML = iapPriceText(p); }
+}
+
 function requestIAPPurchase(plan) {
+  // A purchase is attached to an account, so there must be one first
+  if (!S.token) {
+    showToast(S.lang === 'en' ? 'Create a free account first, then subscribe' : 'سجّل حساباً مجاناً أولاً ثم اشترك', 'info');
+    S.screen = 'register'; render();
+    return;
+  }
   const msg = ge('iap-msg');
   if (msg) { msg.style.display = 'block'; msg.style.color = 'var(--text-muted)'; msg.textContent = '⏳ ' + (S.lang === 'en' ? 'Opening payment...' : 'جارٍ فتح الدفع...'); }
   if (window.ReactNativeWebView) {
