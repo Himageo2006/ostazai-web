@@ -30155,6 +30155,23 @@ async function adminOneTimeCode(days) {
   }
 }
 
+// How a Pro user got Pro (from the server); paid ones are shown in green
+const PRO_SOURCE = {
+  trial:      { label: 'تجربة مجانية' },
+  referral:   { label: 'دعوة صديق' },
+  admin:      { label: 'من المدير' },
+  unknown:    { label: 'غير معروف' },
+  code:       { label: 'كود ترقية' },
+  transfer:   { label: '💵 تحويل (InstaPay)', paid: true },
+  store:      { label: '💵 المتجر (App Store / Google Play)', paid: true },
+  gumroad:    { label: '💵 Gumroad', paid: true },
+  paypal:     { label: '💵 PayPal', paid: true },
+  stripe:     { label: '💵 Stripe', paid: true },
+  tap:        { label: '💵 Tap', paid: true },
+  myfatoorah: { label: '💵 MyFatoorah', paid: true },
+  polar:      { label: '💵 Polar', paid: true },
+};
+
 function tplAdmin() {
   const d = adminData;
   return `
@@ -30314,7 +30331,7 @@ function tplAdmin() {
             <div style="color:var(--text-muted);font-size:11px">${esc(u.email)}</div>
           </td>
           <td style="padding:7px 8px;color:var(--text-muted)">${esc(u.country||'-')}</td>
-          <td style="padding:7px 8px"><span style="color:${u.plan==='pro'?'#F59E0B':'var(--text-muted)'};font-weight:800">${u.plan==='pro'?'⭐ Pro':'مجاني'}</span></td>
+          <td style="padding:7px 8px"><span style="color:${u.plan==='pro'?'#F59E0B':'var(--text-muted)'};font-weight:800">${u.plan==='pro'?'⭐ Pro':'مجاني'}</span>${u.proSource ? `<div style="font-size:11px;font-weight:700;color:${PRO_SOURCE[u.proSource]?.paid ? '#22C55E' : 'var(--text-muted)'}">${esc(PRO_SOURCE[u.proSource]?.label || u.proSource)}</div>` : ''}</td>
           <td style="padding:7px 8px;color:var(--primary);font-weight:700">${u.questions||0}</td>
           <td style="padding:7px 8px;color:var(--text-muted)">${u.joined?new Date(u.joined).toLocaleDateString('ar-EG'):'-'}</td>
         </tr>`).join('')}
