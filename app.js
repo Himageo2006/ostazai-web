@@ -21067,7 +21067,7 @@ function tplShell(content) {
     { s:'teacher',     icon:'👩‍🏫', label: S.lang==='en'?'Teacher':'المعلّم' },
     { s:'profile',     icon:'👤', label: t('الملف','profile') },
     { s:'upgrade',     icon:'⭐',  label:'Pro' },
-    { s:'admin',       icon:'🛡', label:'Admin' },
+    ...(S.screen === 'admin' ? [{ s:'admin', icon:'🛡', label:'Admin' }] : []),
   ].filter(n => !(IS_APP && !IS_STORE_APP && n.s === 'upgrade'))  // hide purchase entry on Android (free); iOS keeps it for Apple IAP
   const navItems = nav.map(n => `
     <button class="nav-item${S.screen===n.s?' active':''}" onclick="navTo('${n.s}')" style="width:100%;text-align:right;background:none;border:none;cursor:pointer;font-family:Cairo,sans-serif">
@@ -26840,6 +26840,60 @@ ${viewer}`;
 /* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
    UPGRADE
    â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
+// ── Local payment in Egypt (website only) ────────────────────────────────────
+// A student transfers by InstaPay (or Vodafone Cash), sends the receipt on WhatsApp and
+// gets a one-time code from the owner (admin page), which is entered in the code box below.
+// Never shown inside the phone apps: the stores allow only their own billing there.
+// Fill these in to switch the option on; while instapay/whatsapp are empty it stays hidden.
+const LOCAL_PAY = {
+  instapay: 'ibmohamed1@instapay', // InstaPay address, e.g. name@instapay
+  vodafone: '',          // Vodafone Cash number (optional)
+  whatsapp: '201226065076', // receipts go here: digits only with country code, e.g. 2010xxxxxxxx
+  plans: [               // price in EGP → what the student gets
+    { label: ['شهر', '1 month'], egp: 249 },
+    { label: ['3 شهور', '3 months'], egp: 599 },
+    { label: ['سنة', '1 year'],  egp: 1499 },
+  ],
+};
+function localPayOn() {
+  return !IS_APP && !!(LOCAL_PAY.instapay || LOCAL_PAY.vodafone) && /^\d{8,15}$/.test(LOCAL_PAY.whatsapp) && LOCAL_PAY.plans.some(p => p.egp > 0);
+}
+function tplLocalPay() {
+  if (!localPayOn()) return '';
+  const T = (ar, en) => S.lang === 'en' ? en : ar;
+  const u = S.user || {};
+  const waText = encodeURIComponent(T('إيصال اشتراك أستاذي Pro — حسابي: ', 'Ostazzi Pro payment receipt — my account: ') + (u.email || ''));
+  const row = (icon, name, value) => value ? `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--bg);border-radius:10px;padding:10px 12px;margin-bottom:8px">
+        <div style="font-size:13px;font-weight:700">${icon} ${name}</div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span dir="ltr" style="font-weight:800;font-size:14px;user-select:all">${esc(value)}</span>
+          <button class="btn btn-secondary" style="padding:4px 10px;font-size:12px" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(value)}').then(()=>showToast('${T('تم النسخ','Copied')}','success'))">${T('نسخ','Copy')}</button>
+        </div>
+      </div>` : '';
+  return `
+  <div class="info-card" style="max-width:560px;margin:0 auto 16px">
+    <div style="font-weight:800;margin-bottom:6px">💵 ${T('الدفع المحلي (مصر)','Local payment (Egypt)')}</div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px">${T('حوّل المبلغ، ابعت الإيصال على واتساب، وهنبعت لك كود التفعيل.','Transfer the amount, send the receipt on WhatsApp, and we send you an activation code.')}</div>
+    <div style="display:grid;grid-template-columns:repeat(${LOCAL_PAY.plans.filter(p=>p.egp>0).length},1fr);gap:8px;margin-bottom:12px">
+      ${LOCAL_PAY.plans.filter(p => p.egp > 0).map(p => `
+      <div style="border:1px solid var(--border);border-radius:12px;padding:10px;text-align:center">
+        <div style="font-size:12px;color:var(--text-muted)">${esc(T(p.label[0], p.label[1]))}</div>
+        <div style="font-size:18px;font-weight:900;color:var(--primary)">${p.egp} ${T('ج.م','EGP')}</div>
+      </div>`).join('')}
+    </div>
+    ${row('🏦', 'InstaPay', LOCAL_PAY.instapay)}
+    ${row('📱', T('فودافون كاش','Vodafone Cash'), LOCAL_PAY.vodafone)}
+    <ol style="font-size:13px;line-height:2;margin:8px 0 12px;padding-inline-start:20px">
+      <li>${T('حوّل سعر الباقة على العنوان أعلاه.','Transfer the plan price to the address above.')}</li>
+      <li>${T('ابعت صورة الإيصال على واتساب مع إيميل حسابك.','Send the receipt on WhatsApp with your account email.')}</li>
+      <li>${T('اكتب الكود اللي هيوصلك في خانة «كود ترقية» تحت.','Enter the code you receive in the "upgrade code" box below.')}</li>
+    </ol>
+    <a class="btn btn-primary" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${LOCAL_PAY.whatsapp}?text=${waText}">💬 ${T('إرسال الإيصال على واتساب','Send the receipt on WhatsApp')}</a>
+    <div style="font-size:11px;color:var(--text-muted);margin-top:8px;text-align:center">${T('التفعيل يدوي وقد يأخذ بضع ساعات. الاشتراك لا يتجدد تلقائياً.','Activation is manual and may take a few hours. It does not renew automatically.')}</div>
+  </div>`;
+}
+
 function tplUpgrade() {
   const T = (ar, en) => S.lang === 'en' ? en : ar;
   const u = S.user || {};
@@ -27026,23 +27080,7 @@ function tplUpgrade() {
     </div>
   </div>
 
-  <!-- Local Payment (Fawry / Vodafone Cash) -->
-  <div class="info-card" style="max-width:560px;margin:0 auto 16px">
-    <div style="font-weight:800;margin-bottom:14px">💵 ${L('Local payment (Egypt)','الدفع المحلي (مصر)')}</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
-      <button class="btn btn-secondary" disabled style="padding:14px;font-size:14px;opacity:0.7;cursor:not-allowed;position:relative">
-        <div style="font-size:24px;margin-bottom:4px">&#x1F9FE;</div>
-        ${L('Fawry','فوري')}
-        <span style="position:absolute;top:6px;right:6px;background:linear-gradient(135deg,#F59E0B,#D97706);color:#fff;font-size:9px;font-weight:900;padding:2px 7px;border-radius:20px;letter-spacing:0.5px">${L('Soon','قريباً')}</span>
-      </button>
-      <button class="btn btn-secondary" disabled style="padding:14px;font-size:14px;opacity:0.7;cursor:not-allowed;position:relative">
-        <div style="font-size:24px;margin-bottom:4px">&#x1F4F1;</div>
-        ${L('Vodafone Cash','فودافون كاش')}
-        <span style="position:absolute;top:6px;right:6px;background:linear-gradient(135deg,#EF4444,#DC2626);color:#fff;font-size:9px;font-weight:900;padding:2px 7px;border-radius:20px;letter-spacing:0.5px">${L('Soon','قريباً')}</span>
-      </button>
-    </div>
-    <div style="text-align:center;font-size:12px;color:var(--text-muted);padding:6px 0">⏳ ${L('Local payment coming soon — stay tuned!','سيتوفر الدفع المحلي قريباً — ترقّبوا!')}</div>
-  </div>
+  ${tplLocalPay()}
 
   <!-- Promo Code (hidden on iOS per App Store guideline 3.1.1) -->
   ${IS_IOS_APP ? '' : `<div class="info-card" style="max-width:560px;margin:0 auto 16px">
@@ -30091,6 +30129,24 @@ function tplPapers() {
 </div>`;
 }
 
+// Admin: a code that works once, for a student who paid by transfer
+async function adminOneTimeCode(days) {
+  const msg = ge('promo-create-msg');
+  try {
+    const r = await fetch(API + '/admin/promo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
+      body: JSON.stringify({ days, maxUses: 1, oneTime: true }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'خطأ');
+    try { await navigator.clipboard.writeText(d.promo.code); } catch (_) {}
+    if (msg) { msg.style.display = 'block'; msg.style.color = '#22C55E'; msg.style.background = '#22C55E22'; msg.innerHTML = '✅ كود ' + days + ' يوم (مرة واحدة، تم نسخه): <b dir="ltr" style="user-select:all;letter-spacing:2px">' + esc(d.promo.code) + '</b>'; }
+  } catch (e) {
+    if (msg) { msg.style.display = 'block'; msg.style.color = '#EF4444'; msg.style.background = '#EF444422'; msg.textContent = '❌ ' + e.message; }
+  }
+}
+
 function tplAdmin() {
   const d = adminData;
   return `
@@ -30184,6 +30240,12 @@ function tplAdmin() {
         <input id="promo-new-uses" class="form-input" type="number" placeholder="عدد الاستخدامات" value="100"/>
       </div>
       <button class="btn btn-primary" id="b-create-promo">✅ إنشاء الكود</button>
+      <div style="font-weight:800;margin-top:10px">🔑 كود لمرة واحدة (بعد استلام تحويل)</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+        <button class="btn btn-secondary" onclick="adminOneTimeCode(30)">شهر</button>
+        <button class="btn btn-secondary" onclick="adminOneTimeCode(90)">3 شهور</button>
+        <button class="btn btn-secondary" onclick="adminOneTimeCode(365)">سنة</button>
+      </div>
       <div id="promo-create-msg" style="display:none;font-size:13px;font-weight:700;padding:8px;border-radius:8px"></div>
     </div>
   </div>
@@ -31918,3 +31980,15 @@ function tplEquivalency() {
 }
 
 /* build marker v286-redeploy */
+
+// Private way into the admin page on any device: ostazzai.com/#admin (still needs the admin key).
+function openAdminFromHash() {
+  if (location.hash !== '#admin' || IS_APP) return;
+  const go = (n) => {
+    if (S.user) { navTo('admin'); if (S.screen !== 'admin') { S.screen = 'admin'; render(); } }
+    else if (n > 0) setTimeout(() => go(n - 1), 500);   // wait for the saved sign-in to load
+  };
+  go(10);
+}
+window.addEventListener('hashchange', openAdminFromHash);
+setTimeout(openAdminFromHash, 800);
