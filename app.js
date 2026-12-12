@@ -30419,7 +30419,8 @@ async function loadAdminData() {
     const r = await fetch(API + '/admin/dashboard', {
       headers: { 'x-admin-key': key }
     });
-    if (!r.ok) throw new Error('مفتاح خاطئ أو غير مصرح');
+    if (r.status === 403) throw new Error('مفتاح خاطئ · Wrong admin key');
+    if (!r.ok) throw new Error('خطأ في الخادم · Server error ' + r.status);
     adminData = await r.json();
     render();
   } catch(e) {
