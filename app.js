@@ -344,12 +344,18 @@ const IS_APP = (() => {
 const IS_IOS_APP = (IS_APP && /iPhone|iPad|iPod/i.test(navigator.userAgent))
   || (() => { try { return localStorage.getItem('_iosqa') === '1'; } catch(_) { return false; } })();
 
+// The Android app sells Pro through Google Play only when its shell says billing is set up
+// (app version 1.0.4 and later). Older Android versions have no purchase screen.
+const ANDROID_BILLING = IS_APP && !IS_IOS_APP && (() => { try { return window.__OA_ANDROID_BILLING === true; } catch (_) { return false; } })();
+// An app that sells Pro through its own store (Apple or Google Play)
+const IS_STORE_APP = IS_IOS_APP || ANDROID_BILLING;
+
 // Web/Gumroad pricing must never appear inside either app (external pricing). iOS sells Pro via Apple IAP,
 // so the upgrade entry points stay active on iOS; Android is fully free (also hide the upgrade links).
 if (IS_APP) {
   try {
     const st = document.createElement('style');
-    st.textContent = '#lp-pricing,#lp-pricing *,.lp-price' + (IS_IOS_APP ? '' : ',[data-screen="upgrade"]') + '{display:none!important}';
+    st.textContent = '#lp-pricing,#lp-pricing *,.lp-price' + (IS_STORE_APP ? '' : ',[data-screen="upgrade"]') + '{display:none!important}';
     (document.head || document.documentElement).appendChild(st);
   } catch(_) {}
 }
@@ -21062,7 +21068,7 @@ function tplShell(content) {
     { s:'profile',     icon:'👤', label: t('الملف','profile') },
     { s:'upgrade',     icon:'⭐',  label:'Pro' },
     { s:'admin',       icon:'🛡', label:'Admin' },
-  ].filter(n => !(IS_APP && !IS_IOS_APP && n.s === 'upgrade'))  // hide purchase entry on Android (free); iOS keeps it for Apple IAP
+  ].filter(n => !(IS_APP && !IS_STORE_APP && n.s === 'upgrade'))  // hide purchase entry on Android (free); iOS keeps it for Apple IAP
   const navItems = nav.map(n => `
     <button class="nav-item${S.screen===n.s?' active':''}" onclick="navTo('${n.s}')" style="width:100%;text-align:right;background:none;border:none;cursor:pointer;font-family:Cairo,sans-serif">
       <span class="nav-icon">${n.icon}</span>
@@ -21590,7 +21596,7 @@ function tplChat() {
   </div>
   <div class="chat-msgs" id="chat-msgs">
     ${msgs || `<div class="chat-empty">
-      ${(!IS_APP || IS_IOS_APP) && S.user && S.user.plan !== 'pro' ? `
+      ${(!IS_APP || IS_STORE_APP) && S.user && S.user.plan !== 'pro' ? `
       <div style="background:#F59E0B22;border:1px solid #F59E0B44;border-radius:10px;padding:8px 16px;font-size:12px;color:#F59E0B;margin-bottom:16px;display:flex;align-items:center;gap:6px">
         ⭐ <b>3 أسئلة مجانية يومياً</b> — <span data-screen="upgrade" style="cursor:pointer;text-decoration:underline">ترقّى للـ Pro للاستخدام غير المحدود</span>
       </div>` : ''}
@@ -26839,7 +26845,7 @@ function tplUpgrade() {
   const u = S.user || {};
   const isPro = u.plan === 'pro' && (!u.planExpiry || new Date(u.planExpiry) > new Date());
   // Android/Play app shows NO purchase UI (stays free). iOS falls through to the Apple IAP screen below.
-  if (IS_APP && !IS_IOS_APP) {
+  if (IS_APP && !IS_STORE_APP) {
     return `
 <div class="screen-header"><div class="screen-title">⭐ ${T('أستاذي Pro','Ostazzi Pro')}</div></div>
 <div class="screen-body">
@@ -26855,7 +26861,7 @@ function tplUpgrade() {
 </div>`;
   }
   // App Store guideline 3.1.1: no external purchase options inside the iOS app
-  if (IS_IOS_APP && !isPro) {
+  if (IS_STORE_APP && !isPro) {
     return `
 <div class="screen-header"><div class="screen-title">⭐ ${S.lang==='en'?'Upgrade to Pro':'الترقية إلى Pro'}</div></div>
 <div class="screen-body">
@@ -26891,8 +26897,8 @@ function tplUpgrade() {
 
     <div style="font-size:10px;color:var(--text-muted);line-height:1.6;text-align:center">
       ${S.lang==='en'
-        ? 'Payment charged to Apple ID. Auto-renews unless cancelled 24h before period end. Manage in App Settings → Subscriptions.'
-        : 'يُخصم من Apple ID. يتجدد تلقائياً ما لم يُلغَ قبل 24 ساعة من نهاية الفترة. الإدارة من الإعدادات ← الاشتراكات.'}
+        ? (ANDROID_BILLING ? 'Payment charged to your Google Play account. Auto-renews unless cancelled 24h before period end. Manage in Google Play → Payments & subscriptions.' : 'Payment charged to Apple ID. Auto-renews unless cancelled 24h before period end. Manage in App Settings → Subscriptions.')
+        : (ANDROID_BILLING ? 'يُخصم من حسابك في Google Play. يتجدد تلقائياً ما لم يُلغَ قبل 24 ساعة من نهاية الفترة. الإدارة من Google Play ← المدفوعات والاشتراكات.' : 'يُخصم من Apple ID. يتجدد تلقائياً ما لم يُلغَ قبل 24 ساعة من نهاية الفترة. الإدارة من الإعدادات ← الاشتراكات.')}
     </div>
     <div style="margin-top:10px;font-size:11px;text-align:center">
       <a href="https://ostazzai.com/terms.html" target="_blank" rel="noopener" style="color:var(--primary);text-decoration:underline">${S.lang==='en'?'Terms of Use (EULA)':'شروط الاستخدام'}</a>
@@ -28181,7 +28187,7 @@ async function sendMsg(opts) {
     const msg = e.message;
     if (msg.includes('daily_limit')) {
       // Android has no Play billing, so it must not point to a purchase; iOS upgrades via Apple IAP.
-      S.messages.push({ role: 'assistant', content: (IS_APP && !IS_IOS_APP)
+      S.messages.push({ role: 'assistant', content: (IS_APP && !IS_STORE_APP)
         ? '⚠️ وصلت للحد اليومي (3 أسئلة). يتجدد رصيدك غداً — نراك بكرة! 🌙'
         : '⚠️ وصلت للحد اليومي المجاني (3 أسئلة). ' + (S.token ? 'اشترك في Pro للاستخدام غير المحدود، أو عُد غداً.' : 'سجّل الدخول أو اشترك في Pro للاستمرار.') });
     } else {
