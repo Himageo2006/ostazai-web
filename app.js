@@ -27674,6 +27674,11 @@ async function handleGoogleCredential(response) {
 }
 // Must be on window so Google's iframe can call it
 window.handleGoogleCredential = handleGoogleCredential;
+function googleRedirectSignIn() {
+  const nonce = Math.random().toString(36).slice(2, 12);
+  window.location.href = 'https://accounts.google.com/o/oauth2/v2/auth?response_type=id_token&client_id=' + GOOGLE_CLIENT_ID
+    + '&redirect_uri=https%3A%2F%2Fostazzai.com&scope=openid%20email%20profile&nonce=' + nonce + '&prompt=select_account';
+}
 
 async function downloadBook(url, title) {
   showToast(S.lang==='en'?'⏳ Downloading the book...':'⏳ جارٍ تحميل الكتاب...', 'info');
@@ -29229,6 +29234,9 @@ function bind() {
           google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: window.handleGoogleCredential });
           c.innerHTML = '';
           google.accounts.id.renderButton(c, { theme:'outline', size:'large', width:280, locale: S.lang==='ar'?'ar':'en' });
+          // Fallback for browsers where Google's popup fails (seen on iPhone Safari: Google shows "403"):
+          // the same sign-in as a full-page redirect that comes back to ostazzai.com with the token.
+          if (!ge('g-alt')) c.insertAdjacentHTML('afterend', '<div id="g-alt" style="text-align:center;margin:-2px 0 8px"><a href="#" onclick="googleRedirectSignIn();return false" style="font-size:12px;color:var(--text-muted);text-decoration:underline">' + (S.lang==='en' ? 'Google sign-in not working? Try this way' : 'الدخول بـ Google لا يعمل؟ جرّب من هنا') + '</a></div>');
         } else {
           setTimeout(_renderGBtn, 800);
         }
@@ -30850,6 +30858,15 @@ async function init() {
   } finally {
     clearTimeout(safetyTimer);
   }
+
+  // Coming back from Google's full-page sign-in (googleRedirectSignIn): the token is in the address
+  try {
+    const gTok = new URLSearchParams(window.location.hash.slice(1)).get('id_token');
+    if (gTok) {
+      history.replaceState({}, '', window.location.pathname);
+      handleGoogleCredential({ credential: gTok });
+    }
+  } catch (_) {}
 
   const urlParams = new URLSearchParams(window.location.search);
 
