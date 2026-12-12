@@ -1487,9 +1487,11 @@ function showTeacher(text, lines, forceEn) {
           <div class="tch-avatar" id="tch-avatar" style="display:none">${TEACHER_SVG}</div>
           <div id="tch-loading" style="position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:30px;color:#bfe3cf;font-size:13px">⏳ ${S.lang==='en'?'Loading…':'تحميل…'}</div>
           <div class="tch-pointer"></div>
+          <!-- Switch teacher: sits on the foot of the teacher's own picture, so it covers nothing else. -->
+          <button class="tch-swap" id="tch-swap" onclick="teacherSwitch()" aria-label="${en?'Switch teacher':'تغيير المدرّس'}">${_tchSwapLabel()}</button>
         </div>
         <div class="tch-panel">
-          <div class="tch-name"><span class="tch-stars" id="tch-stars">⭐ 0</span>🎓 ${en ? teacher().name.en + ' explains' : teacher().name.ar + ' يشرح'}</div>
+          <div class="tch-name"><span class="tch-stars" id="tch-stars">⭐ 0</span><span id="tch-name-txt">${_tchNameLabel(en)}</span></div>
           <div class="tch-help">
             <button onclick="teacherHelp('again')">🤔 ${en?'Unclear':'لم أفهم'}</button>
             <button onclick="teacherHelp('simple')">✨ ${en?'Simpler':'بسّطها'}</button>
@@ -2111,6 +2113,33 @@ window.kvReact = (n) => { const id = KV.react[n]; if (id) _kvShow(id, true, true
 // Thinking at the board while a lesson is written. Safe to show while nothing is
 // spoken: the clip was rendered against room tone, so his mouth stays closed.
 window.kvThink = () => { if (!_kvBusy) _kvShow(KV.think, false, false); };
+
+// Switch teacher from the board itself: same lesson, same line, the other teacher's
+// picture and voice. The choice is saved, exactly like the one on the Profile page.
+function _tchOtherTeacher() { const ks = Object.keys(TEACHERS); return ks[(ks.indexOf(teacherKey()) + 1) % ks.length]; }
+function _tchSwapLabel() { const o = TEACHERS[_tchOtherTeacher()]; return '🔁 ' + ((typeof S !== 'undefined' && S.lang === 'en') ? o.short.en : o.short.ar); }
+function _tchNameLabel(en) { return '🎓 ' + (en ? teacher().name.en + ' explains' : teacher().name.ar + (teacherKey() === 'mariam' ? ' تشرح' : ' يشرح')); }
+function teacherSwitch() {
+  const t = _teacherState; if (!t) return;
+  const wasPlaying = !!t.playing;
+  t._speakToken = (t._speakToken || 0) + 1;            // a line still loading in the old voice is dropped
+  try { _stopTeacherAudio(); } catch (_) {}
+  _cancelDeviceSpeech();
+  S.teacher = _tchOtherTeacher();
+  try { saveLocal(); } catch (_) {}
+  const b = document.getElementById('tch-swap'); if (b) b.textContent = _tchSwapLabel();
+  const n = document.getElementById('tch-name-txt'); if (n) n.textContent = _tchNameLabel(S.lang === 'en');
+  // New teacher's clips: drop whatever the old one was playing and start from idle.
+  if (_kvOn && _kvA && _kvB) {
+    _kvBusy = false;
+    [_kvA, _kvB].forEach(v => { try { v.onended = null; v.muted = true; v.pause(); v.classList.remove('kv-on'); v.removeAttribute('src'); v.load(); } catch (_) {} });
+    clearTimeout(window._kvT);
+    _kvA.loop = true; _kvA.src = KV.dir + KV.idle[0] + '.mp4';
+    _kvA.classList.add('kv-on'); _kvA.play().catch(() => {});
+  }
+  if (wasPlaying) teacherSpeakCurrent();
+}
+window.teacherSwitch = teacherSwitch;
 
 // Returns true if the video teacher took over, false to let 3D/SVG handle it.
 function initVideoTeacher(){
@@ -29943,6 +29972,8 @@ function bind() {
     .tchf .tch-speed{font-weight:800;font-size:13px}
     .tchf .tch-close{top:20px;left:auto;inset-inline-start:20px}
     .tchf .tch-fs{inset-inline-start:58px}
+    .tch-swap{position:absolute;left:0;right:0;bottom:0;z-index:3;border:0;margin:0;padding:5px 4px;cursor:pointer;font:800 12px/1.2 inherit;font-family:inherit;color:#fff;white-space:nowrap;background:rgba(15,23,42,.72);backdrop-filter:blur(2px)}
+    .tch-swap:active{background:rgba(245,158,11,.85)}
     .tchf .tch-new{inset-inline-start:96px}
     .tchf .tch-help{display:flex;gap:5px}
     .tchf .tch-help button{flex:1;min-width:0;background:#1e293b;border:1px solid #334155;color:#e2e8f0;border-radius:10px;padding:7px 2px;font:700 11.5px Cairo,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
