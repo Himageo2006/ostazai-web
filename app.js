@@ -30689,7 +30689,8 @@ function tplAdmin() {
           <th style="padding:6px 8px;text-align:right;font-weight:700">الاسم</th>
           <th style="padding:6px 8px;text-align:right;font-weight:700">الدولة</th>
           <th style="padding:6px 8px;text-align:right;font-weight:700">الخطة</th>
-          <th style="padding:6px 8px;text-align:right;font-weight:700">الأسئلة</th>
+          <th style="padding:6px 8px;text-align:right;font-weight:700">اليوم</th>
+          <th style="padding:6px 8px;text-align:right;font-weight:700">كل الأسئلة</th>
           <th style="padding:6px 8px;text-align:right;font-weight:700">التاريخ</th>
         </tr>
       </thead>
@@ -30702,6 +30703,7 @@ function tplAdmin() {
           </td>
           <td style="padding:7px 8px;color:var(--text-muted)">${esc(u.country||'-')}</td>
           <td style="padding:7px 8px"><span style="color:${u.plan==='pro'?'#F59E0B':'var(--text-muted)'};font-weight:800">${u.plan==='pro'?'⭐ Pro':'مجاني'}</span>${u.proSource ? `<div style="font-size:11px;font-weight:700;color:${PRO_SOURCE[u.proSource]?.paid ? '#22C55E' : 'var(--text-muted)'}">${esc(PRO_SOURCE[u.proSource]?.label || u.proSource)}</div>` : ''}</td>
+          <td style="padding:7px 8px;font-weight:700">${u.today ?? '-'}</td>
           <td style="padding:7px 8px;color:var(--primary);font-weight:700">${u.questions||0}</td>
           <td style="padding:7px 8px;color:var(--text-muted)">${u.joined?new Date(u.joined).toLocaleDateString('ar-EG'):'-'}</td>
         </tr>`).join('')}
