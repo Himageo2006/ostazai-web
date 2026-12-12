@@ -237,6 +237,11 @@ function loadLocal() {
 /* ── tiny utils ── */
 const ge  = id => document.getElementById(id);
 const esc = s  => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+// For a value placed inside a quoted JS string in an inline handler (onclick="f('…')").
+// esc() alone is not enough there: the browser turns &#39; back into ' before the
+// handler is parsed, so a title like "Let's Get Started!" ended the string early and the
+// button did nothing.
+const escJ = s => esc(String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\r?\n/g,' '));
 
 function md(t) {
   if (!t) return '';
@@ -2288,6 +2293,18 @@ function _teacherSpeakNow() {
     try { audio.defaultPlaybackRate = audio.playbackRate = _tchRate(); } catch (_) {}   // a new src resets the rate
     audio.play().catch(e => { if (!e || e.name !== 'AbortError') onErr(); });
     _tchKaraoke(audio);
+    // Watchdog: a line whose audio never starts, or stops moving half way (the network
+    // dropped), fires neither 'ended' nor 'error' and would leave the board frozen on it.
+    // No progress for 12 s before it starts, or 8 s once it is playing, counts as a failure
+    // and the next voice in the chain takes the line.
+    let lastT = -1, lastMove = Date.now(), started = false;
+    const wd = setInterval(() => {
+      if (failed || !fresh() || audio.src !== mySrc || audio.ended) { clearInterval(wd); return; }
+      if (audio.paused && started) { lastMove = Date.now(); return; }      // paused by the student or the system
+      const ct = audio.currentTime || 0;
+      if (ct !== lastT) { lastT = ct; lastMove = Date.now(); if (ct > 0) started = true; return; }
+      if (Date.now() - lastMove > (started ? 8000 : 12000)) { clearInterval(wd); try { audio.pause(); } catch (_) {} onErr(); }
+    }, 1000);
   };
   const silentFallback = () => {
     if (!_teacherState._warnedNoVoice) {
@@ -2305,9 +2322,21 @@ function _teacherSpeakNow() {
     u.voice = v;
     u.lang = v.lang || (isArabic ? 'ar-EG' : 'en-US');
     u.rate = 0.92;
-    u.onend = advance;
-    u.onerror = advance;   // never hard-stop the lesson on one bad sentence
-    try { speechSynthesis.speak(u); } catch (_) { silentFallback(); }
+    // Some phones never report the end of a spoken line (or never start it). Each line
+    // gets a deadline sized to its length; past it the lesson moves on by itself.
+    let doneOnce = false, begun = false;
+    const finish = () => { if (doneOnce) return; doneOnce = true; clearTimeout(dl); clearTimeout(st); advance(); };
+    const dl = setTimeout(() => { if (!doneOnce && fresh()) { try { speechSynthesis.cancel(); } catch (_) {} finish(); } }, Math.max(9000, _raw.length * 160 + 6000));
+    const st = setTimeout(() => {       // nothing came out at all: show the line silently instead
+      if (doneOnce || begun || !fresh()) return;
+      let speaking = false; try { speaking = speechSynthesis.speaking && !speechSynthesis.pending; } catch (_) {}
+      if (speaking) return;
+      doneOnce = true; clearTimeout(dl); try { speechSynthesis.cancel(); } catch (_) {} silentFallback();
+    }, 5000);
+    u.onstart = () => { begun = true; };
+    u.onend = finish;
+    u.onerror = finish;   // never hard-stop the lesson on one bad sentence
+    try { speechSynthesis.speak(u); } catch (_) { doneOnce = true; clearTimeout(dl); clearTimeout(st); silentFallback(); }
   };
   const lang = isArabic ? 'ar' : 'en';
   const edgeVoice = teacher().voice[isArabic ? 'ar' : 'en'];
@@ -2643,6 +2672,8 @@ function _loadData(key, file, onReady) {
   sc.async = true;
   sc.onload = () => { try { onReady(); _dataState[key] = 'ready'; } catch (e) { console.error(e); _dataState[key] = 'error'; } render(); };
   sc.onerror = () => { _dataState[key] = 'error'; sc.remove(); render(); };
+  // A stalled download fires neither event: after 40 s show the retry card instead of the spinner.
+  setTimeout(() => { if (_dataState[key] === 'loading') { _dataState[key] = 'error'; sc.onload = sc.onerror = null; sc.remove(); render(); } }, 40000);
   document.head.appendChild(sc);
   return false;
 }
@@ -21825,7 +21856,7 @@ function tplHome() {
     <div style="font-size:11px;color:var(--text-muted);font-weight:800;letter-spacing:1px;margin-bottom:10px">🕒 ${L('Recently studied','آخر ما ذاكرته')}</div>
     <div style="display:flex;flex-wrap:wrap;gap:8px">
       ${[...new Map(S.history.slice(0,10).map(h=>[h.subject,h])).values()].slice(0,4).map(h=>`
-      <button onclick="S.subject='${esc(h.subject)}';S.screen='chat';render()"
+      <button onclick="S.subject='${escJ(h.subject)}';S.screen='chat';render()"
         style="display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:20px;border:1px solid var(--border);background:var(--bg-card);font-family:Cairo,sans-serif;font-size:12px;font-weight:700;cursor:pointer;color:var(--text);transition:.15s"
         onmouseover="this.style.borderColor='var(--primary)';this.style.color='var(--primary)'"
         onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--text)'">
@@ -22000,7 +22031,7 @@ function tplFlashcards() {
     </button>
     ${S.fcIndex===S.flashcards.length-1?`
     <button class="btn" style="background:#25D366;color:#fff;border:none;cursor:pointer;font-family:Cairo,sans-serif;font-weight:700;padding:10px 16px;border-radius:12px"
-      onclick="shareFlashcardSession('${esc(S.subject)}',${S.flashcards.length})">
+      onclick="shareFlashcardSession('${escJ(S.subject)}',${S.flashcards.length})">
       📤 ${S.lang==='en'?'Share':'مشاركة'}
     </button>`:''}
   </div>
@@ -22034,7 +22065,7 @@ function tplQuiz() {
   <div style="display:flex;gap:10px;margin-top:20px;justify-content:center;flex-wrap:wrap">
     <button class="btn btn-primary" id="gen-qz">${S.lang==='en'?'🔄 New Quiz':'🔄 اختبار جديد'}</button>
     <button class="btn" style="background:#25D366;color:#fff;border:none;padding:10px 18px;border-radius:12px;font-family:Cairo,sans-serif;font-weight:700;cursor:pointer"
-      onclick="shareQuizResult(${S.quizScore},${S.quiz.length},'${esc(S.subject)}')">
+      onclick="shareQuizResult(${S.quizScore},${S.quiz.length},'${escJ(S.subject)}')">
       📤 ${S.lang==='en'?'Share':'مشاركة'}
     </button>
   </div>
@@ -22468,7 +22499,7 @@ function tplNotes() {
           <span style="font-size:10px;color:var(--text-muted)">${date}</span>
           <div style="display:flex;gap:4px">
             <button style="background:none;border:none;cursor:pointer;font-size:14px;opacity:.5" title="نسخ"
-              onclick="navigator.clipboard?.writeText('${text.replace(/'/g,"\\'")}');event.target.textContent='✅';setTimeout(()=>event.target.textContent='📋',1200)">📋</button>
+              onclick="navigator.clipboard?.writeText('${escJ(text)}');event.target.textContent='✅';setTimeout(()=>event.target.textContent='📋',1200)">📋</button>
             <button class="btn-icon" data-ni="${i}" title="حذف" style="font-size:14px;opacity:.5">🗑️</button>
           </div>
         </div>
@@ -25322,7 +25353,7 @@ function tplIGCSEGlobalSearch() {
       <div style="font-size:11px;color:var(--text-muted);font-weight:700;margin-bottom:10px">POPULAR SEARCHES</div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">
         ${popularSearches.map(s=>`
-        <button onclick="S.igcseSearch='${s}';render()"
+        <button onclick="S.igcseSearch='${escJ(s)}';render()"
           style="padding:7px 14px;border-radius:20px;border:1.5px solid var(--border);background:var(--bg-card);
                  color:var(--text);cursor:pointer;font-family:Cairo,sans-serif;font-size:11px;font-weight:700;transition:.15s"
           onmouseover="this.style.borderColor='#6366F1';this.style.color='#6366F1'"
@@ -25645,11 +25676,11 @@ function tplIGCSEFormulas() {
   </div>
   <div style="padding:0 12px">
     <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-      <button onclick="chatWith('${subj.label} IGCSE','Explain how to use the key formulas for IGCSE ${subj.label} with worked examples for each')"
+      <button onclick="chatWith('${escJ(subj.label)} IGCSE','Explain how to use the key formulas for IGCSE ${escJ(subj.label)} with worked examples for each')"
         style="padding:8px 14px;border-radius:10px;border:none;background:var(--primary);color:#fff;cursor:pointer;font-size:12px;font-weight:700;font-family:Cairo,sans-serif">
         🤖 AI: Walk me through these formulas
       </button>
-      <button onclick="S.screen='flashcards';S.subject='${subj.label} IGCSE formulas';doGenerateFlashcards()"
+      <button onclick="S.screen='flashcards';S.subject='${escJ(subj.label)} IGCSE formulas';doGenerateFlashcards()"
         style="padding:8px 14px;border-radius:10px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);cursor:pointer;font-size:12px;font-weight:700;font-family:Cairo,sans-serif">
         🗂️ Formula Flashcards
       </button>
@@ -26406,11 +26437,11 @@ function tplIGCSESubject() {
         style="background:#ffffff20;border:2px solid #ffffff40;border-radius:10px;padding:8px 16px;color:#fff;cursor:pointer;font-size:12px;font-weight:900;font-family:Cairo,sans-serif;display:flex;align-items:center;gap:6px">
         📊 Topic Analysis
       </button>
-      <button onclick="S.screen='chat';S.subject='${subj.label} IGCSE';S.messages=[];render()"
+      <button onclick="S.screen='chat';S.subject='${escJ(subj.label)} IGCSE';S.messages=[];render()"
         style="background:#ffffff20;border:1px solid #ffffff35;border-radius:10px;padding:7px 14px;color:#fff;cursor:pointer;font-size:11px;font-weight:700;font-family:Cairo,sans-serif">
         💬 AI Tutor
       </button>
-      <button onclick="S.screen='flashcards';S.subject='${subj.label} IGCSE';doGenerateFlashcards()"
+      <button onclick="S.screen='flashcards';S.subject='${escJ(subj.label)} IGCSE';doGenerateFlashcards()"
         style="background:#ffffff20;border:1px solid #ffffff35;border-radius:10px;padding:7px 14px;color:#fff;cursor:pointer;font-size:11px;font-weight:700;font-family:Cairo,sans-serif">
         🗂️ Flashcards
       </button>
@@ -26430,7 +26461,7 @@ function tplIGCSESubject() {
         style="background:#ffffff20;border:1px solid #ffffff35;border-radius:10px;padding:7px 14px;color:#fff;cursor:pointer;font-size:11px;font-weight:700;font-family:Cairo,sans-serif">
         🗺️ Mind Map
       </button>
-      <button onclick="S.screen='textbook';S.textbookUrl='home';S.textbookSubjFilter='${esc(subj.label)}';S.textbookViewUrl=null;render()"
+      <button onclick="S.screen='textbook';S.textbookUrl='home';S.textbookSubjFilter='${escJ(subj.label)}';S.textbookViewUrl=null;render()"
         style="background:#ffffff20;border:1px solid #ffffff35;border-radius:10px;padding:7px 14px;color:#fff;cursor:pointer;font-size:11px;font-weight:700;font-family:Cairo,sans-serif">
         📚 Textbook
       </button>
@@ -26507,8 +26538,8 @@ function tplIGCSETopic() {
           const _bk = `bk|${S.igcseSubject}|${S.igcseBoard}|${tp.title}`;
           const _isBookmarked = !!(S.igcseProgress||{})[_bk];
           return `<button onclick="S.igcseProgress=S.igcseProgress||{};
-            if(S.igcseProgress['${_bk}']){delete S.igcseProgress['${_bk}'];}
-            else{S.igcseProgress['${_bk}']='1';}
+            if(S.igcseProgress['${escJ(_bk)}']){delete S.igcseProgress['${escJ(_bk)}'];}
+            else{S.igcseProgress['${escJ(_bk)}']='1';}
             saveLocal();render()"
             title="${_isBookmarked?'Remove bookmark':'Bookmark topic'}"
             style="padding:6px 10px;border-radius:9px;border:none;cursor:pointer;font-size:15px;transition:.15s;
@@ -26528,8 +26559,8 @@ function tplIGCSETopic() {
           return `<div style="display:flex;gap:5px;align-items:center">
             ${_statuses.map(st => `
             <button onclick="S.igcseProgress=S.igcseProgress||{};
-              if(S.igcseProgress['${_pk}']==='${st.id}'){delete S.igcseProgress['${_pk}'];}
-              else{S.igcseProgress['${_pk}']='${st.id}';}
+              if(S.igcseProgress['${escJ(_pk)}']==='${st.id}'){delete S.igcseProgress['${escJ(_pk)}'];}
+              else{S.igcseProgress['${escJ(_pk)}']='${st.id}';}
               saveLocal();render()"
               title="${st.label}"
               style="padding:6px 10px;border-radius:9px;border:none;cursor:pointer;font-size:11px;font-weight:800;font-family:Cairo,sans-serif;transition:.15s;white-space:nowrap;
@@ -26571,7 +26602,7 @@ function tplIGCSETopic() {
           </div>
           <textarea id="topic-note-${_nk.replace(/[^a-z0-9]/gi,'_')}"
             placeholder="Write your own notes here... (auto-saved)"
-            oninput="S.igcseTopicNotes=S.igcseTopicNotes||{};S.igcseTopicNotes['${_nk}']=this.value;saveLocal()"
+            oninput="S.igcseTopicNotes=S.igcseTopicNotes||{};S.igcseTopicNotes['${escJ(_nk)}']=this.value;saveLocal()"
             style="width:100%;min-height:80px;padding:12px 14px;border:none;background:transparent;color:var(--text);font-size:12px;font-family:Cairo,sans-serif;line-height:1.7;resize:vertical;outline:none;box-sizing:border-box">${_note}</textarea>
         </div>`;
       })()}
@@ -26580,7 +26611,7 @@ function tplIGCSETopic() {
           style="flex:1;padding:11px;background:var(--primary);color:#fff;border:none;border-radius:12px;cursor:pointer;font-family:Cairo,sans-serif;font-weight:700;font-size:12px">
           🎬 ${L('Teach on board','اشرح على السبورة')}
         </button>
-        <button onclick="chatWith('${subj.label} IGCSE — ${tp.title}','Explain ${tp.title.replace(/'/g,"\\'")} for IGCSE ${subj.label} in detail with worked examples and exam tips')"
+        <button onclick="chatWith('${escJ(subj.label)} IGCSE — ${escJ(tp.title)}','Explain ${escJ(tp.title)} for IGCSE ${escJ(subj.label)} in detail with worked examples and exam tips')"
           style="padding:11px 14px;background:var(--bg-card);border:1px solid var(--border);color:var(--text);border-radius:12px;cursor:pointer;font-size:12px;font-weight:700"
           title="Explain with AI">
           🤖
@@ -26595,7 +26626,7 @@ function tplIGCSETopic() {
           title="Print / Save as PDF">
           🖨️
         </button>
-        <button onclick="S.screen='flashcards';S.subject='${subj.label} — ${tp.title.replace(/'/g,"\\'")}';doGenerateFlashcards()"
+        <button onclick="S.screen='flashcards';S.subject='${escJ(subj.label)} — ${escJ(tp.title)}';doGenerateFlashcards()"
           style="padding:11px 14px;background:var(--bg-card);border:1px solid var(--border);color:var(--text);border-radius:12px;cursor:pointer;font-size:12px;font-weight:700">
           🗂️
         </button>
@@ -26660,11 +26691,11 @@ function tplIGCSETopic() {
       <div style="margin-bottom:14px">
         <div style="font-size:10px;color:var(--text-muted);font-weight:800;text-align:center;margin-bottom:8px;letter-spacing:1px">HOW WELL DID YOU KNOW IT?</div>
         <div style="display:flex;gap:8px">
-          <button onclick="event.stopPropagation();S.igcseFcRatings=S.igcseFcRatings||{};(S.igcseFcRatings['${fcKey}']=S.igcseFcRatings['${fcKey}']||{})[${fcIdx}]='forgot';S.igcseFcFlipped=false;S.igcseFcIdx=Math.min(${totalCards-1},(S.igcseFcIdx||0)+1);render()"
+          <button onclick="event.stopPropagation();S.igcseFcRatings=S.igcseFcRatings||{};(S.igcseFcRatings['${escJ(fcKey)}']=S.igcseFcRatings['${escJ(fcKey)}']||{})[${fcIdx}]='forgot';S.igcseFcFlipped=false;S.igcseFcIdx=Math.min(${totalCards-1},(S.igcseFcIdx||0)+1);render()"
             style="flex:1;padding:11px 6px;border-radius:12px;border:2px solid #EF444433;background:#EF444410;color:#EF4444;cursor:pointer;font-weight:800;font-size:12px;font-family:Cairo,sans-serif">❌ Forgot</button>
-          <button onclick="event.stopPropagation();S.igcseFcRatings=S.igcseFcRatings||{};(S.igcseFcRatings['${fcKey}']=S.igcseFcRatings['${fcKey}']||{})[${fcIdx}]='unsure';S.igcseFcFlipped=false;S.igcseFcIdx=Math.min(${totalCards-1},(S.igcseFcIdx||0)+1);render()"
+          <button onclick="event.stopPropagation();S.igcseFcRatings=S.igcseFcRatings||{};(S.igcseFcRatings['${escJ(fcKey)}']=S.igcseFcRatings['${escJ(fcKey)}']||{})[${fcIdx}]='unsure';S.igcseFcFlipped=false;S.igcseFcIdx=Math.min(${totalCards-1},(S.igcseFcIdx||0)+1);render()"
             style="flex:1;padding:11px 6px;border-radius:12px;border:2px solid #F59E0B33;background:#F59E0B10;color:#F59E0B;cursor:pointer;font-weight:800;font-size:12px;font-family:Cairo,sans-serif">🤔 Unsure</button>
-          <button onclick="event.stopPropagation();S.igcseFcRatings=S.igcseFcRatings||{};(S.igcseFcRatings['${fcKey}']=S.igcseFcRatings['${fcKey}']||{})[${fcIdx}]='know';S.igcseFcFlipped=false;S.igcseFcIdx=Math.min(${totalCards-1},(S.igcseFcIdx||0)+1);render()"
+          <button onclick="event.stopPropagation();S.igcseFcRatings=S.igcseFcRatings||{};(S.igcseFcRatings['${escJ(fcKey)}']=S.igcseFcRatings['${escJ(fcKey)}']||{})[${fcIdx}]='know';S.igcseFcFlipped=false;S.igcseFcIdx=Math.min(${totalCards-1},(S.igcseFcIdx||0)+1);render()"
             style="flex:1;padding:11px 6px;border-radius:12px;border:2px solid #10B98133;background:#10B98110;color:#10B981;cursor:pointer;font-weight:800;font-size:12px;font-family:Cairo,sans-serif">✅ Know It!</button>
         </div>
       </div>` : ''}
@@ -26674,7 +26705,7 @@ function tplIGCSETopic() {
           ${fcIdx===0?'disabled':''} style="padding:9px 18px;border-radius:12px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);cursor:pointer;font-size:12px;font-weight:700;font-family:Cairo,sans-serif;${fcIdx===0?'opacity:.4;cursor:default':''}">
           ‹ Prev
         </button>
-        <button onclick="S.igcseFcRatings=S.igcseFcRatings||{};S.igcseFcRatings['${fcKey}']={};S.igcseFcIdx=0;S.igcseFcFlipped=false;render()"
+        <button onclick="S.igcseFcRatings=S.igcseFcRatings||{};S.igcseFcRatings['${escJ(fcKey)}']={};S.igcseFcIdx=0;S.igcseFcFlipped=false;render()"
           style="padding:9px 14px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text-muted);cursor:pointer;font-size:12px;font-weight:700;font-family:Cairo,sans-serif">
           ↺ Reset
         </button>
@@ -26687,13 +26718,13 @@ function tplIGCSETopic() {
       <div style="margin-top:12px;padding:14px 16px;background:#10B98110;border:1px solid #10B98130;border-radius:14px;text-align:center">
         <div style="font-size:16px;margin-bottom:4px">${knownCount===totalCards?'🏆 Perfect!':'🎯 Round complete!'}</div>
         <div style="font-size:12px;color:var(--text-muted)">You know <strong style="color:#10B981">${knownCount}</strong> · unsure <strong style="color:#F59E0B">${unsureCount}</strong> · forgot <strong style="color:#EF4444">${forgotCount}</strong></div>
-        ${forgotCount>0?`<button onclick="S.igcseFcRatings=S.igcseFcRatings||{};const r=S.igcseFcRatings['${fcKey}']||{};const fi=Object.keys(r).filter(k=>r[k]==='forgot'||r[k]==='unsure');S.igcseFcRatings['${fcKey}']={};fi.forEach((k,i)=>{}),S.igcseFcIdx=0;S.igcseFcFlipped=false;render()"
+        ${forgotCount>0?`<button onclick="S.igcseFcRatings=S.igcseFcRatings||{};const r=S.igcseFcRatings['${escJ(fcKey)}']||{};const fi=Object.keys(r).filter(k=>r[k]==='forgot'||r[k]==='unsure');S.igcseFcRatings['${escJ(fcKey)}']={};fi.forEach((k,i)=>{}),S.igcseFcIdx=0;S.igcseFcFlipped=false;render()"
           style="margin-top:8px;padding:8px 16px;border-radius:10px;border:none;background:${subj.color};color:#fff;cursor:pointer;font-size:11px;font-weight:700;font-family:Cairo,sans-serif">
           🔄 Retry missed cards
         </button>`:''}
       </div>` : ''}
       <div style="margin-top:10px;text-align:center">
-        <button onclick="chatWith('${subj.label} Flashcards','Create 10 Q&A flashcards for IGCSE ${subj.label} topic: ${tp.title.replace(/'/g,"\\'")}. Format each as Q: ... / A: ...')"
+        <button onclick="chatWith('${escJ(subj.label)} Flashcards','Create 10 Q&A flashcards for IGCSE ${escJ(subj.label)} topic: ${escJ(tp.title)}. Format each as Q: ... / A: ...')"
           style="padding:8px 16px;border-radius:10px;border:1px solid ${subj.color}44;background:${subj.color}10;color:${subj.color};cursor:pointer;font-size:11px;font-weight:700;font-family:Cairo,sans-serif">
           🤖 AI Flashcards (×10)
         </button>
@@ -26770,7 +26801,7 @@ function tplIGCSETopic() {
                 else if (oi===answered && answered!==q.correct) { bg='#EF444415'; border='#EF4444'; col='#EF4444'; badge='✗ '; }
               }
               const clickable = answered===null;
-              return `<button onclick="${clickable?`S.igcseQuizAnswered=${oi};if(${oi}===${q.correct})S.igcseQuizScore=(S.igcseQuizScore||0)+1;render()`:''})"
+              return `<button onclick="${clickable?`S.igcseQuizAnswered=${oi};if(${oi}===${q.correct})S.igcseQuizScore=(S.igcseQuizScore||0)+1;render()`:''}"
                 style="text-align:left;padding:12px 14px;background:${bg};border:2px solid ${border};color:${col};border-radius:12px;cursor:${clickable?'pointer':'default'};font-family:Cairo,sans-serif;font-size:12px;line-height:1.5;transition:.15s">
                 ${badge}${opt}
               </button>`;
@@ -26789,11 +26820,11 @@ function tplIGCSETopic() {
         <div style="font-size:36px;margin-bottom:10px">❓</div>
         <div style="font-size:15px;font-weight:900;color:var(--text);margin-bottom:6px">AI Practice Questions</div>
         <div style="font-size:12px;color:var(--text-muted);margin-bottom:18px;line-height:1.6">Get 5 IGCSE-style exam questions on <strong>${tp.title}</strong> with full mark schemes</div>
-        <button onclick="chatWith('IGCSE '+${JSON.stringify(subj.label)},'Generate 5 IGCSE-style exam questions on the topic: '+${JSON.stringify(tp.title)}+' ('+${JSON.stringify(subj.label)}+'). Include: 2 short answer (2-4 marks), 2 structured (4-6 marks), 1 extended response (6-8 marks). Provide full mark schemes for each.')"
+        <button onclick="chatWith('IGCSE '+'${escJ(subj.label)}','Generate 5 IGCSE-style exam questions on the topic: '+'${escJ(tp.title)}'+' ('+'${escJ(subj.label)}'+'). Include: 2 short answer (2-4 marks), 2 structured (4-6 marks), 1 extended response (6-8 marks). Provide full mark schemes for each.')"
           style="width:100%;padding:12px;background:${subj.color};color:#fff;border:none;border-radius:12px;cursor:pointer;font-family:Cairo,sans-serif;font-weight:700;font-size:13px;margin-bottom:10px">
           🤖 Generate 5 Exam Questions
         </button>
-        <button onclick="S.screen='quiz';S.subject='IGCSE '+${JSON.stringify(subj.label+' — '+tp.title)};doGenerateQuiz()"
+        <button onclick="S.screen='quiz';S.subject='IGCSE ${escJ(subj.label+' — '+tp.title)}';doGenerateQuiz()"
           style="width:100%;padding:12px;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:12px;cursor:pointer;font-family:Cairo,sans-serif;font-weight:700;font-size:13px">
           📝 Quick MCQ Quiz
         </button>
@@ -26812,7 +26843,7 @@ function tplIGCSETopic() {
           style="display:block;padding:12px;background:${board.color};color:#fff;border-radius:12px;text-decoration:none;font-family:Cairo,sans-serif;font-weight:700;font-size:13px;margin-bottom:8px">
           📥 Open Official Past Papers
         </a>
-        <button onclick="chatWith('IGCSE '+${JSON.stringify(subj.label)},'Give me 3 typical past paper questions about '+${JSON.stringify(tp.title)}+' from '+${JSON.stringify(board.label)}+' IGCSE exams, with example answers and examiner tips')"
+        <button onclick="chatWith('IGCSE '+'${escJ(subj.label)}','Give me 3 typical past paper questions about '+'${escJ(tp.title)}'+' from '+'${escJ(board.label)}'+' IGCSE exams, with example answers and examiner tips')"
           style="width:100%;padding:12px;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:12px;cursor:pointer;font-family:Cairo,sans-serif;font-weight:700;font-size:13px">
           💬 Ask AI for Past Paper Questions
         </button>
@@ -26907,7 +26938,7 @@ function tplTextbook() {
           style="background:var(--primary);color:#fff;border-radius:14px;padding:14px 36px;font-size:16px;font-weight:900;text-decoration:none;font-family:Cairo,sans-serif;box-shadow:0 4px 14px #3B82F655">
           📖 ${S.lang==='en'?'Open the book':'فتح الكتاب'}
         </a>
-        <button onclick="downloadBook('${dlUrl}','${esc(S.textbookActiveTitle||'كتاب')}')"
+        <button onclick="downloadBook('${dlUrl}','${escJ(S.textbookActiveTitle||'كتاب')}')"
           style="background:var(--bg-card);border:1.5px solid var(--border);color:var(--text);border-radius:12px;padding:10px 26px;font-size:13px;font-weight:700;cursor:pointer;font-family:Cairo,sans-serif">
           ⬇️ ${S.lang==='en'?'Download':'تحميل الكتاب'}
         </button>
@@ -26921,11 +26952,11 @@ function tplTextbook() {
 <div class="screen-header" style="gap:8px">
   <button id="tb-home" style="background:none;border:1px solid var(--border);border-radius:8px;padding:6px 12px;cursor:pointer;font-family:Cairo,sans-serif;font-size:12px;color:var(--text)">← رجوع</button>
   <div class="screen-title" style="font-size:13px">📖 ${S.textbookActiveTitle ? esc(S.textbookActiveTitle) : (S.lang==='en'?'Book Viewer':'عارض الكتاب')}</div>
-  <button onclick="chatWith('${esc(curData.label)} — ${esc(S.textbookActiveSubj||'الكتاب المدرسي')}','أنت أستاذ متخصص في مادة ${esc(S.textbookActiveSubj||'هذه المادة')} وفق منهج ${esc(curData.label)}. الطالب يقرأ الكتاب المدرسي الرسمي الآن. اسأله: ما الموضوع أو الفصل الذي تريد شرحه أو تفسيره؟')"
+  <button onclick="chatWith('${escJ(curData.label)} — ${esc(S.textbookActiveSubj||'الكتاب المدرسي')}','أنت أستاذ متخصص في مادة ${esc(S.textbookActiveSubj||'هذه المادة')} وفق منهج ${esc(curData.label)}. الطالب يقرأ الكتاب المدرسي الرسمي الآن. اسأله: ما الموضوع أو الفصل الذي تريد شرحه أو تفسيره؟')"
     style="background:#10B981;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-size:11px;font-weight:800;cursor:pointer;font-family:Cairo,sans-serif;white-space:nowrap">
     🤖 ${S.lang==='en'?'Ask AI':'اسأل AI'}
   </button>
-  <button onclick="downloadBook('${dlUrl}','${esc(S.textbookActiveTitle||'كتاب')}')"
+  <button onclick="downloadBook('${dlUrl}','${escJ(S.textbookActiveTitle||'كتاب')}')"
     style="background:var(--primary);color:#fff;border:none;border-radius:8px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer;font-family:Cairo,sans-serif">⬇️</button>
 </div>
 ${viewer}`;
@@ -27027,7 +27058,7 @@ ${viewer}`;
 
   const isAr = !['igcse','cambridge_olevel','cambridge_alevel','oxford_aqa','german_abitur','edexcel','aqa','ocr','american','ib','cbse','icse','french_bac','australian','canadian','south_africa'].includes(S.curriculum);
 
-  const q = encodeURIComponent(gradeData.label + ' ' + curData.label);
+  const q = encodeURIComponent(gradeData.label + ' ' + curData.label).replace(/'/g,'%27');
 
   const categories = [
     {
@@ -27123,7 +27154,7 @@ ${viewer}`;
                 style="background:${subj.color};color:#fff;font-size:11px;font-weight:700;padding:6px 12px;border-radius:8px;border:none;cursor:pointer;font-family:Cairo,sans-serif;display:block;text-decoration:none;text-align:center;white-space:nowrap">
                 📖 ${S.lang==='en'?'Read':'اقرأ الكتاب'}
               </a>` : `
-              <button onclick="downloadBook('${book.url}','${esc(book.title)}')"
+              <button onclick="downloadBook('${book.url}','${escJ(book.title)}')"
                 style="background:${subj.color};color:#fff;font-size:11px;font-weight:700;padding:6px 12px;border-radius:8px;border:none;cursor:pointer;font-family:Cairo,sans-serif;display:block;text-align:center;white-space:nowrap">
                 ⬇️ ${S.lang==='en'?'Download':'تحميل'}
               </button>
@@ -27197,7 +27228,7 @@ function tplLocalPay() {
         <div style="font-size:13px;font-weight:700">${icon} ${name}</div>
         <div style="display:flex;align-items:center;gap:8px">
           <span dir="ltr" style="font-weight:800;font-size:14px;user-select:all">${esc(value)}</span>
-          <button class="btn btn-secondary" style="padding:4px 10px;font-size:12px" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(value)}').then(()=>showToast('${T('تم النسخ','Copied')}','success'))">${T('نسخ','Copy')}</button>
+          <button class="btn btn-secondary" style="padding:4px 10px;font-size:12px" onclick="navigator.clipboard&&navigator.clipboard.writeText('${escJ(value)}').then(()=>showToast('${T('تم النسخ','Copied')}','success'))">${T('نسخ','Copy')}</button>
         </div>
       </div>` : '';
   return `
@@ -27465,16 +27496,16 @@ function tplLessons() {
     const chapNum = chapIdx + 1;
     const prevChap = chapIdx > 0 ? subj.topics[chapIdx - 1] : null;
     const nextChap = chapIdx < subj.topics.length - 1 ? subj.topics[chapIdx + 1] : null;
-    const subjectEnc = encodeURIComponent(subj.name);
-    const chapEnc    = encodeURIComponent(chap);
+    const subjectEnc = encodeURIComponent(subj.name).replace(/'/g,'%27');   // these sit inside onclick="window.open('…')"
+    const chapEnc    = encodeURIComponent(chap).replace(/'/g,'%27');
 
     const studyTools = [
-      { id:'b-lesson-summary', icon:'📋', label:L('Smart summary','ملخص ذكي'),        desc:L('Concise explanation + key points','شرح مختصر + النقاط الأساسية'),   color:'#3B82F6', action:`openLessonTool('summary','${esc(subj.name)}','${esc(chap)}')` },
-      { id:'b-lesson-quiz2',   icon:'📝', label:L('Short quiz','اختبار قصير'),     desc:L('Multiple choice + instant answers','أسئلة اختيار وإجابات فورية'),    color:'#8B5CF6', action:`openLessonTool('quiz','${esc(subj.name)}','${esc(chap)}')` },
-      { id:'b-lesson-fc2',     icon:'🗂️', label:L('Flashcards','بطاقات تعليمية'), desc:L('Review with Q&A','مراجعة بطريقة السؤال والجواب'),  color:'#F59E0B', action:`openLessonTool('flashcards','${esc(subj.name)}','${esc(chap)}')` },
-      { id:'b-lesson-ai2',     icon:'🤖', label:L('Ask AI','اسأل AI'),         desc:L('Open questions & detailed explanation','أسئلة مفتوحة والشرح التفصيلي'), color:'#10B981', action:`openLessonTool('chat','${esc(subj.name)}','${esc(chap)}')` },
-      { id:'b-lesson-mm2',     icon:'🧠', label:L('Mind map','خريطة ذهنية'),     desc:L('Organize info visually','تنظيم المعلومات بصرياً'),        color:'#EC4899', action:`openLessonTool('mindmap','${esc(subj.name)}','${esc(chap)}')` },
-      { id:'b-lesson-pdf2',    icon:'📥', label:L('PDF / Print','PDF / طباعة'),     desc:L('Export the summary to print','تصدير الملخص للطباعة'),          color:'#EF4444', action:`openLessonTool('pdf','${esc(subj.name)}','${esc(chap)}')` },
+      { id:'b-lesson-summary', icon:'📋', label:L('Smart summary','ملخص ذكي'),        desc:L('Concise explanation + key points','شرح مختصر + النقاط الأساسية'),   color:'#3B82F6', action:`openLessonTool('summary','${escJ(subj.name)}','${escJ(chap)}')` },
+      { id:'b-lesson-quiz2',   icon:'📝', label:L('Short quiz','اختبار قصير'),     desc:L('Multiple choice + instant answers','أسئلة اختيار وإجابات فورية'),    color:'#8B5CF6', action:`openLessonTool('quiz','${escJ(subj.name)}','${escJ(chap)}')` },
+      { id:'b-lesson-fc2',     icon:'🗂️', label:L('Flashcards','بطاقات تعليمية'), desc:L('Review with Q&A','مراجعة بطريقة السؤال والجواب'),  color:'#F59E0B', action:`openLessonTool('flashcards','${escJ(subj.name)}','${escJ(chap)}')` },
+      { id:'b-lesson-ai2',     icon:'🤖', label:L('Ask AI','اسأل AI'),         desc:L('Open questions & detailed explanation','أسئلة مفتوحة والشرح التفصيلي'), color:'#10B981', action:`openLessonTool('chat','${escJ(subj.name)}','${escJ(chap)}')` },
+      { id:'b-lesson-mm2',     icon:'🧠', label:L('Mind map','خريطة ذهنية'),     desc:L('Organize info visually','تنظيم المعلومات بصرياً'),        color:'#EC4899', action:`openLessonTool('mindmap','${escJ(subj.name)}','${escJ(chap)}')` },
+      { id:'b-lesson-pdf2',    icon:'📥', label:L('PDF / Print','PDF / طباعة'),     desc:L('Export the summary to print','تصدير الملخص للطباعة'),          color:'#EF4444', action:`openLessonTool('pdf','${escJ(subj.name)}','${escJ(chap)}')` },
     ];
 
     return `
@@ -27549,7 +27580,7 @@ function tplLessons() {
         { icon:'📖', name:L('Student book','كتاب الطالب'), color:'#3B82F6', url:'javascript:void(0)', onclick:`S.screen='textbook';S.textbookUrl='home';render()` },
         { icon:'🌍', name:'Wikipedia', color:'#3366CC', url:`https://ar.wikipedia.org/wiki/${chapEnc}` },
       ].map(r=>`
-      <button onclick="${r.onclick || `window.open('${r.url}','_blank')`}"
+      <button onclick="${r.onclick || `window.open('${escJ(r.url)}','_blank')`}"
         style="display:flex;align-items:center;gap:8px;padding:10px 12px;background:${r.color}10;border:1px solid ${r.color}30;border-radius:12px;cursor:pointer;font-family:Cairo,sans-serif;text-align:right;width:100%">
         <span style="font-size:18px">${r.icon}</span>
         <span style="font-size:12px;font-weight:800;color:var(--text)">${r.name}</span>
@@ -27561,13 +27592,13 @@ function tplLessons() {
   <!-- ═══ NAVIGATION ═══ -->
   <div style="display:flex;gap:8px">
     ${prevChap ? `
-    <button onclick="S.lessonChapter='${esc(prevChap)}';S.lessonContent='';S.lessonLoading=false;render()"
+    <button onclick="S.lessonChapter='${escJ(prevChap)}';S.lessonContent='';S.lessonLoading=false;render()"
       style="flex:1;padding:11px;border-radius:12px;border:1px solid var(--border);background:var(--bg-card);
              color:var(--text);font-family:Cairo,sans-serif;font-size:12px;font-weight:800;cursor:pointer;text-align:right">
       &#x2190; ${esc(prevChap).slice(0,20)}${esc(prevChap).length>20?'...':''}
     </button>` : '<div style="flex:1"></div>'}
     ${nextChap ? `
-    <button onclick="S.lessonChapter='${esc(nextChap)}';S.lessonContent='';S.lessonLoading=false;render()"
+    <button onclick="S.lessonChapter='${escJ(nextChap)}';S.lessonContent='';S.lessonLoading=false;render()"
       style="flex:1;padding:11px;border-radius:12px;border:none;background:linear-gradient(135deg,${subj.color},${subj.color}cc);
              color:#fff;font-family:Cairo,sans-serif;font-size:12px;font-weight:800;cursor:pointer;text-align:left">
       ${esc(nextChap).slice(0,20)}${esc(nextChap).length>20?'...':''} &#x2192;
@@ -27609,11 +27640,11 @@ function tplLessons() {
   <!-- Quick subject tools -->
   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:20px">
     ${[
-      { icon:'💬', label:L('Ask AI','اسأل AI'), color:'#10B981', action:`openLessonTool('chat','${esc(subj.name)}','')` },
-      { icon:'📋', label:L('Summary','ملخص'), color:'#3B82F6', action:`openLessonTool('summary','${esc(subj.name)}','')` },
-      { icon:'📝', label:L('Quiz','اختبار'), color:'#8B5CF6', action:`openLessonTool('quiz','${esc(subj.name)}','')` },
-      { icon:'🗂️', label:L('Cards','بطاقات'), color:'#F59E0B', action:`openLessonTool('flashcards','${esc(subj.name)}','')` },
-      { icon:'📚', label:L('Book','كتاب'), color:'#6366F1', action:`S.screen='textbook';S.textbookUrl='home';S.textbookSubjFilter='${esc(subj.name)}';S.textbookViewUrl=null;render()` },
+      { icon:'💬', label:L('Ask AI','اسأل AI'), color:'#10B981', action:`openLessonTool('chat','${escJ(subj.name)}','')` },
+      { icon:'📋', label:L('Summary','ملخص'), color:'#3B82F6', action:`openLessonTool('summary','${escJ(subj.name)}','')` },
+      { icon:'📝', label:L('Quiz','اختبار'), color:'#8B5CF6', action:`openLessonTool('quiz','${escJ(subj.name)}','')` },
+      { icon:'🗂️', label:L('Cards','بطاقات'), color:'#F59E0B', action:`openLessonTool('flashcards','${escJ(subj.name)}','')` },
+      { icon:'📚', label:L('Book','كتاب'), color:'#6366F1', action:`S.screen='textbook';S.textbookUrl='home';S.textbookSubjFilter='${escJ(subj.name)}';S.textbookViewUrl=null;render()` },
     ].map(t=>`
     <button onclick="${t.action}"
       style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 4px;background:${t.color}14;
@@ -30745,7 +30776,7 @@ async function loadUploadedPapers() {
           <div style="font-weight:700;font-size:13px">${esc(p.title)}</div>
           <div style="font-size:11px;color:var(--text-muted)">${esc(p.subject)} — ${p.year||'بدون سنة'} — ${esc(p.curriculum)}</div>
         </div>
-        <button onclick="usePaperInChat('${p._id}','${esc(p.title)}')"
+        <button onclick="usePaperInChat('${p._id}','${escJ(p.title)}')"
           style="background:var(--primary);border:none;color:#fff;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:11px;font-family:Cairo,sans-serif">
           💬 حلّ معي
         </button>
@@ -31158,10 +31189,13 @@ function setLoadingMsg(msg) {
 
 async function init() {
   // Safety: force login screen after 8 seconds no matter what
+  // A student whose sign-in is saved on this device is never signed out by a slow or
+  // missing connection: only the server refusing the sign-in (401, handled in req) does that.
+  const hasSavedUser = () => !!(S.token && S.user && (S.user.id || S.user._id || S.user.email));
   const safetyTimer = setTimeout(() => {
     if (S.screen === 'loading') {
-      S.token = null; S.user = null;
-      S.screen = 'login';
+      if (hasSavedUser()) { S.screen = 'home'; }
+      else { S.token = null; S.user = null; S.screen = 'login'; }
       render();
     }
   }, 8000);
@@ -31187,8 +31221,21 @@ async function init() {
         await new Promise(r => setTimeout(r, 300));
         S.screen = wantsAdmin() ? 'admin' : (localStorage.getItem('oa_onboarded') ? 'home' : 'onboarding');
       } catch {
-        S.token = null; S.user = null;
-        S.screen = 'login';
+        if (hasSavedUser()) {
+          // Slow network, offline or a server hiccup: open the app with the saved account
+          // and refresh it quietly once the server answers.
+          S.screen = wantsAdmin() ? 'admin' : (localStorage.getItem('oa_onboarded') ? 'home' : 'onboarding');
+          setTimeout(() => {
+            req('/auth/me').then(d => {
+              const before = S.user && S.user.plan;
+              S.user = d.user || d; saveLocal();
+              if (S.user && S.user.plan !== before) render();
+            }).catch(() => {});
+          }, 4000);
+        } else {
+          S.token = null; S.user = null;
+          S.screen = 'login';
+        }
       }
     } else if (S.user && (S.user.id || S.user._id || S.user.email)) {
       // A real account with an expired/absent token still goes to the app.

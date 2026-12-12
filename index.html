@@ -193,8 +193,24 @@
     <div class="spin"></div>
   </div>
   <div id="app" style="display:none"></div>
+  <script>
+    // If the app's code does not arrive (dropped connection, half-loaded file), say so and
+    // offer a retry instead of spinning forever.
+    window.__appFail = function () {
+      var l = document.getElementById('app-loading');
+      if (!l || l.style.display === 'none' || document.getElementById('app-retry')) return;
+      var d = document.createElement('div');
+      d.id = 'app-retry';
+      d.style.cssText = 'text-align:center;font-size:14px;line-height:1.9;padding:0 24px';
+      d.innerHTML = 'تعذّر تحميل التطبيق — تحقق من الاتصال<br>Could not load — check your connection<br>' +
+        '<button onclick="location.reload()" style="margin-top:10px;padding:10px 22px;border:0;border-radius:10px;background:#3B82F6;color:#fff;font:700 15px Cairo,sans-serif;cursor:pointer">🔄 إعادة المحاولة / Retry</button>';
+      l.appendChild(d);
+      var sp = l.querySelector('.spin'); if (sp) sp.style.display = 'none';
+    };
+    setTimeout(function () { var a = document.getElementById('app'); if (a && !a.innerHTML.trim()) window.__appFail(); }, 30000);
+  </script>
 
-  <script src="app.js?v=391"></script>
+  <script src="app.js?v=392" onerror="window.__appFail&&window.__appFail()"></script>
   <script>
     // Hide loading screen — set up observer AND check immediately (app.js may have already rendered)
     (function() {

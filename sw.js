@@ -1,6 +1,20 @@
 // OstazAI Service Worker v3.0
 // Version bump forces cache refresh on all clients
-const CACHE_VERSION = 'ostazai-v305';
+const CACHE_VERSION = 'ostazai-v392';
+
+// Network first, but never wait on a dead-slow connection when a saved copy exists:
+// after `ms` the cached copy is served and the network answer only refreshes the cache.
+function netFirst(request, ms, fallbackKey) {
+  const net = fetch(request).then(res => {
+    if (res && res.status === 200) { const clone = res.clone(); caches.open(CACHE_VERSION).then(c => c.put(request, clone)); }
+    return res;
+  });
+  const cached = () => caches.match(request).then(c => c || (fallbackKey ? caches.match(fallbackKey) : undefined));
+  const slow = new Promise(resolve => setTimeout(resolve, ms)).then(cached);
+  return Promise.race([net.catch(() => undefined), slow])
+    .then(r => r || cached())
+    .then(r => r || net);
+}
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -38,7 +52,10 @@ self.addEventListener('fetch', e => {
   if (url.hostname.includes('railway.app') || url.pathname.startsWith('/api')) {
     return e.respondWith(
       fetch(e.request).catch(() =>
+        // 503, not 200: a made-up "OK" answer was read by the app as real data
+        // (an offline start saved { error } as the student's account).
         new Response(JSON.stringify({ error: 'غير متصل بالإنترنت' }), {
+          status: 503,
           headers: { 'Content-Type': 'application/json' }
         })
       )
@@ -52,32 +69,13 @@ self.addEventListener('fetch', e => {
 
   // For navigation requests (page loads): network-first, fall back to cache
   if (e.request.mode === 'navigate') {
-    return e.respondWith(
-      fetch(e.request)
-        .then(res => {
-          // Update cache with fresh version
-          const clone = res.clone();
-          caches.open(CACHE_VERSION).then(c => c.put(e.request, clone));
-          return res;
-        })
-        .catch(() => caches.match('/index.html'))
-    );
+    return e.respondWith(netFirst(e.request, 6000, '/index.html'));
   }
 
-  // app.js: always network-first so updates are instant
   if (url.pathname.endsWith('/app.js')) {
-    return e.respondWith(
-      fetch(e.request).then(res => {
-        if (res && res.status === 200) {
-          const clone = res.clone();
-          caches.open(CACHE_VERSION).then(c => c.put(e.request, clone));
-        }
-        return res;
-      }).catch(() => caches.match(e.request))
-    );
+    return e.respondWith(netFirst(e.request, 12000));
   }
 
-  // PDF books: cache-first (large files, rarely change)
   if (url.pathname.includes('/books/')) {
     return e.respondWith(
       caches.match(e.request).then(cached => cached || fetch(e.request))
