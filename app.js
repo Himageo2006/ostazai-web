@@ -26968,7 +26968,8 @@ function tplUpgrade() {
   if (isPro) {
     const now = new Date();
     const daysLeft = expiryDate ? Math.max(0, Math.ceil((expiryDate - now) / (1000*60*60*24))) : 0;
-    const isExpiringSoon = daysLeft > 0 && daysLeft <= 7;
+    const autoRenews = !!(S.user && S.user.storeSub);
+    const isExpiringSoon = !autoRenews && daysLeft > 0 && daysLeft <= 7;
     const isExpired = expiryDate && expiryDate < now;
     const barPct = expiryDate ? Math.min(100, Math.round(daysLeft / 30 * 100)) : 100;
     const barColor = daysLeft > 14 ? '#22C55E' : daysLeft > 7 ? '#F59E0B' : '#EF4444';
@@ -26980,7 +26981,7 @@ function tplUpgrade() {
     <div style="font-size:22px;font-weight:900;color:#F59E0B;margin-bottom:8px">${S.lang==='en'?'You are subscribed to Pro!':'أنت مشترك في Pro!'}</div>
     ${expiryDate ? `
     <div style="color:var(--text-muted);font-size:13px;margin-bottom:16px">
-      ${isExpired ? (S.lang==='en'?'❌ Subscription ended':'❌ انتهى الاشتراك') : `${S.lang==='en'?'Expires:':'ينتهي في:'} <b style="color:${barColor}">${expiry}</b> (${daysLeft} ${S.lang==='en'?'days left)':'يوم متبقي)'}`}
+      ${isExpired ? (S.lang==='en'?'❌ Subscription ended':'❌ انتهى الاشتراك') : (autoRenews ? `${S.lang==='en'?'Renews automatically on:':'يتجدد تلقائياً في:'} <b>${expiry}</b>` : `${S.lang==='en'?'Expires:':'ينتهي في:'} <b style="color:${barColor}">${expiry}</b> (${daysLeft} ${S.lang==='en'?'days left)':'يوم متبقي)'}`)}
     </div>
     <div style="background:var(--bg);border-radius:20px;height:10px;overflow:hidden;margin-bottom:8px">
       <div style="height:100%;width:${barPct}%;background:${barColor};border-radius:20px;transition:.5s"></div>
