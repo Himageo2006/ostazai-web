@@ -3038,7 +3038,7 @@ const TRANSLATIONS = {
     unlimited: 'Unlimited questions', allSubjects: 'All subjects & levels',
     paySecure: '🔒 100% secure payment',
     promoCode: '🎁 Have an upgrade code?',
-    promoPlaceholder: 'Enter code (e.g. OSTAZ2025)',
+    promoPlaceholder: 'Enter code',
     activate: 'Activate',
     // Lessons
     myLessons: '📖 Lessons',
@@ -27086,8 +27086,8 @@ function tplUpgrade() {
   ${IS_IOS_APP ? '' : `<div class="info-card" style="max-width:560px;margin:0 auto 16px">
     <div style="font-weight:800;margin-bottom:10px">🎁 ${S.lang==='en'?'Have an upgrade code?':'عندك كود ترقية؟'}</div>
     <div style="display:flex;gap:8px">
-      <input id="promo-inp" class="form-input" placeholder="${S.lang==='en'?'Enter code (e.g. OSTAZ2025)':'أدخل الكود هنا (مثال: OSTAZ2025)'}" style="flex:1;letter-spacing:2px;text-transform:uppercase"/>
-      <button class="btn btn-primary" id="b-redeem">${S.lang==='en'?'Activate':'تفعيل'}</button>
+      <input id="promo-inp" class="form-input" placeholder="${S.lang==='en'?'Enter code (e.g. OSTAZ2025)':'أدخل الكود هنا'}" style="flex:1 1 auto;min-width:0;width:auto;letter-spacing:1px;text-transform:uppercase"/>
+      <button class="btn btn-primary" id="b-redeem" style="flex:0 0 auto;width:auto;padding-inline:18px;white-space:nowrap">${S.lang==='en'?'Activate':'تفعيل'}</button>
     </div>
     <div id="promo-msg" style="display:none;margin-top:8px;font-size:13px;font-weight:700"></div>
   </div>`}
