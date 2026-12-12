@@ -30820,14 +30820,14 @@ async function init() {
         S.user = d.user || d;
         setLoadingMsg('مرحباً بك! 👋');
         await new Promise(r => setTimeout(r, 300));
-        S.screen = localStorage.getItem('oa_onboarded') ? 'home' : 'onboarding';
+        S.screen = wantsAdmin() ? 'admin' : (localStorage.getItem('oa_onboarded') ? 'home' : 'onboarding');
       } catch {
         S.token = null; S.user = null;
         S.screen = 'login';
       }
     } else if (S.user && (S.user.id || S.user._id || S.user.email)) {
       // A real account with an expired/absent token still goes to the app.
-      S.screen = 'home';
+      S.screen = wantsAdmin() ? 'admin' : 'home';
     } else {
       // Guests land on the landing page every visit, not just their first.
       // Older builds persisted oa_user as {} for guests. An empty object is
@@ -31982,6 +31982,7 @@ function tplEquivalency() {
 /* build marker v286-redeploy */
 
 // Private way into the admin page on any device: ostazzai.com/#admin (still needs the admin key).
+function wantsAdmin() { return location.hash === '#admin' && !IS_APP; }
 function openAdminFromHash() {
   if (location.hash !== '#admin' || IS_APP) return;
   const go = (n) => {
