@@ -22355,7 +22355,7 @@ function tplProfile() {
   <div class="info-card" style="text-align:center;margin-bottom:16px">
     <div style="font-size:64px;margin-bottom:8px">\u{1F464}</div>
     <div style="font-size:20px;font-weight:900;margin-bottom:4px">${esc(u.name||'مستخدم')}</div>
-    <div style="color:var(--text-muted);font-size:13px;margin-bottom:8px">${esc(u.email||'')}</div>
+    <div onclick="adminTap()" style="color:var(--text-muted);font-size:13px;margin-bottom:8px">${esc(u.email||'')}</div>
     <div style="display:inline-flex;align-items:center;gap:6px;padding:5px 16px;
                 background:${isPro?'#F59E0B22':'var(--bg-card2)'};
                 color:${isPro?'#F59E0B':'var(--text-muted)'};
