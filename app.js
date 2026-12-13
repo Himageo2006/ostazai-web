@@ -2700,7 +2700,7 @@ function screenContent() {
     bookmarks: tplBookmarks, wrong: tplWrong, pomodoro: tplPomodoro,
     schedule: tplSchedule, history: tplHistory, leaderboard: tplLeaderboard,
     summary: tplSummary, mindmap: tplMindMap, textbook: tplTextbook,
-    upgrade: tplUpgrade, lessons: tplLessons, admin: tplAdmin, onboarding: tplOnboarding,
+    upgrade: tplUpgrade, lessons: tplLessons, admin: tplAdmin, support: tplSupport, onboarding: tplOnboarding,
     igcse: tplIGCSE, papers: tplPapers, equivalency: tplEquivalency,
   };
   return (map[S.screen] || tplChat)();
@@ -21427,6 +21427,7 @@ function tplShell(content) {
     { s:'teacher',     icon:'👩‍🏫', label: S.lang==='en'?'Teacher':'المعلّم' },
     { s:'profile',     icon:'👤', label: t('الملف','profile') },
     { s:'upgrade',     icon:'⭐',  label:'Pro' },
+    { s:'support',     icon:'💬', label: (S.lang==='en'?'Contact us':'تواصل معنا') + ' <span class="sup-dot" style="display:'+(supUnread?'inline-block':'none')+';background:#EF4444;color:#fff;border-radius:10px;font-size:10px;padding:0 6px">'+(supUnread||'')+'</span>' },
     ...(S.screen === 'admin' ? [{ s:'admin', icon:'🛡', label:'Admin' }] : []),
   ].filter(n => !(IS_APP && !IS_STORE_APP && n.s === 'upgrade'))  // hide purchase entry on Android (free); iOS keeps it for Apple IAP
   const navItems = nav.map(n => `
@@ -27250,6 +27251,7 @@ function tplLocalPay() {
       <li>${T('اكتب الكود اللي هيوصلك في خانة «كود ترقية» تحت.','Enter the code you receive in the "upgrade code" box below.')}</li>
     </ol>
     <a class="btn btn-primary" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${LOCAL_PAY.whatsapp}?text=${waText}">💬 ${T('إرسال الإيصال على واتساب','Send the receipt on WhatsApp')}</a>
+    <button class="btn btn-secondary" style="display:block;width:100%;margin-top:8px" onclick="openSupport()">🧑‍💼 ${T('أو كلّمنا هنا لتفعيل Pro','Or chat with us here to activate Pro')}</button>
     <div style="font-size:11px;color:var(--text-muted);margin-top:8px;text-align:center">${T('التفعيل يدوي وقد يأخذ بضع ساعات. الاشتراك لا يتجدد تلقائياً.','Activation is manual and may take a few hours. It does not renew automatically.')}</div>
   </div>`;
 }
@@ -29689,7 +29691,7 @@ function bind() {
   ge('b-push-off')   && ge('b-push-off').addEventListener('click', disablePushNotifications);
   ge('b-lb-refresh') && ge('b-lb-refresh').addEventListener('click', () => { S.leaderboard=[]; render(); loadLeaderboard(); });
   ge('tb-share')     && ge('tb-share').addEventListener('click', shareConversation);
-  ge('b-admin-reload') && ge('b-admin-reload').addEventListener('click', () => { adminData=null; loadAdminData(); });
+  ge('b-admin-reload') && ge('b-admin-reload').addEventListener('click', () => { const k = adminKey; adminData=null; loadAdminData(k); });
   ge('b-share-stats') && ge('b-share-stats').addEventListener('click', shareStats);
   ge('b-pwa-install') && ge('b-pwa-install').addEventListener('click', () => { if(window._pwaPrompt){window._pwaPrompt.prompt();window._pwaPrompt=null;} });
 
@@ -30555,10 +30557,18 @@ function tplAdmin() {
     <div class="form-group">
       <input id="admin-key" type="password" class="form-input" placeholder="ADMIN_KEY" value="${esc(adminKey)}"/>
     </div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:12px;cursor:pointer">
+      <input id="admin-remember" type="checkbox" checked style="width:18px;height:18px"/> تذكّر المفتاح على هذا الجهاز
+    </label>
     <button class="btn btn-primary" id="b-admin-load" style="width:100%">📊 تحميل البيانات</button>
+    ${(setTimeout(adminAutoLoad, 0), '')}
   </div>
   ` : `
-  <button class="btn btn-secondary btn-sm" style="margin-bottom:16px" id="b-admin-reload">🔄 تحديث</button>
+  <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+    <button class="btn btn-secondary btn-sm" id="b-admin-reload">🔄 تحديث</button>
+    ${adminSavedKey() ? `<button class="btn btn-secondary btn-sm" onclick="if(confirm('حذف المفتاح المحفوظ من هذا الجهاز؟'))adminForgetKey()">🚪 نسيان المفتاح على هذا الجهاز</button>` : ''}
+  </div>
+  ${tplAdminInbox()}
   
   <!-- KPI Grid -->
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px">
@@ -30806,9 +30816,11 @@ async function deleteBook(id) {
   setTimeout(() => { if (S.screen === 'admin') render(); }, 500);
 }
 
-async function loadAdminData() {
-  const key = ge('admin-key')?.value?.trim();
+async function loadAdminData(savedKey) {
+  const fromSaved = typeof savedKey === 'string' && !!savedKey;
+  const key = fromSaved ? savedKey : ge('admin-key')?.value?.trim();
   if (!key) return showToast('أدخل المفتاح', 'error');
+  const remember = fromSaved || !ge('admin-remember') || ge('admin-remember').checked;
   adminKey = key;
   const btn = ge('b-admin-load');
   if (btn) { btn.disabled = true; btn.textContent = '...'; }
@@ -30816,14 +30828,374 @@ async function loadAdminData() {
     const r = await fetch(API + '/admin/dashboard', {
       headers: { 'x-admin-key': key }
     });
-    if (r.status === 403) throw new Error('مفتاح خاطئ · Wrong admin key');
+    if (r.status === 403) { try { localStorage.removeItem(ADMIN_KEY_STORE); } catch (_) {} throw new Error('مفتاح خاطئ · Wrong admin key'); }
     if (!r.ok) throw new Error('خطأ في الخادم · Server error ' + r.status);
     adminData = await r.json();
+    // Kept on this device only, so the key is not typed every time
+    try { if (remember) localStorage.setItem(ADMIN_KEY_STORE, key); else localStorage.removeItem(ADMIN_KEY_STORE); } catch (_) {}
     render();
   } catch(e) {
     showToast(e.message, 'error');
     if (btn) { btn.disabled = false; btn.textContent = '📊 تحميل البيانات'; }
   }
+}
+
+/* ════════════════════════════════════════════════════════════
+   SUPPORT CHAT — student <-> admin (questions, Pro activation)
+   ════════════════════════════════════════════════════════════ */
+let supMsgs = null;        // my conversation (null = not loaded yet)
+let supUnread = 0;         // admin replies I have not opened
+let supTimer = null;
+let supBusy = false;
+
+function supTime(at) {
+  try {
+    const d = new Date(at), now = new Date();
+    const hm = d.toLocaleTimeString(S.lang === 'en' ? 'en-GB' : 'ar-EG', { hour: '2-digit', minute: '2-digit' });
+    return d.toDateString() === now.toDateString() ? hm : d.toLocaleDateString(S.lang === 'en' ? 'en-GB' : 'ar-EG', { day: 'numeric', month: 'short' }) + ' ' + hm;
+  } catch (_) { return ''; }
+}
+// One bubble; `mine` = written by whoever is looking at the screen
+function supBubble(m, mine) {
+  return `<div style="display:flex;justify-content:${mine ? 'flex-start' : 'flex-end'};margin-bottom:8px">
+    <div style="max-width:82%;padding:9px 13px;border-radius:14px;font-size:14px;line-height:1.7;white-space:pre-wrap;word-break:break-word;
+      background:${mine ? 'var(--primary)' : 'var(--bg)'};color:${mine ? '#fff' : 'var(--text)'};border:1px solid ${mine ? 'transparent' : 'var(--border)'}">${esc(m.text)}<div style="font-size:10px;opacity:.65;margin-top:3px">${supTime(m.at)}</div></div>
+  </div>`;
+}
+function supMsgsHtml() {
+  const T = (ar, en) => S.lang === 'en' ? en : ar;
+  if (supMsgs === null) return `<div style="text-align:center;color:var(--text-muted);padding:30px 0">⏳</div>`;
+  if (!supMsgs.length) return `<div style="text-align:center;color:var(--text-muted);padding:24px 8px;font-size:14px;line-height:1.9">👋 ${T('اكتب سؤالك هنا وهيرد عليك فريق أستاذي.<br>لتفعيل Pro بعد التحويل: اكتب رقم العملية والباقة.', 'Write your question here and the Ostazzi team will reply.<br>To activate Pro after a transfer: write the transfer reference and the plan.')}</div>`;
+  return supMsgs.map(m => supBubble(m, m.from === 'user')).join('');
+}
+function supPaint(scroll) {
+  const box = ge('sup-msgs');
+  if (!box) return;
+  const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  box.innerHTML = supMsgsHtml();
+  if (scroll || atEnd) box.scrollTop = box.scrollHeight;
+}
+async function supLoad(scroll) {
+  if (!S.token) return;
+  try {
+    const d = await req('/support/thread');
+    const grew = !supMsgs || d.messages.length !== supMsgs.length;
+    supMsgs = d.messages || [];
+    supUnread = 0; supBadge();
+    if (grew) supPaint(scroll);
+  } catch (_) { if (supMsgs === null) { supMsgs = []; supPaint(); } }
+}
+function supStart() {
+  clearInterval(supTimer);
+  supLoad(true);
+  supTimer = setInterval(() => {
+    if (S.screen !== 'support') { clearInterval(supTimer); supTimer = null; return; }
+    if (!document.hidden) supLoad(false);
+  }, 8000);
+}
+async function supSend() {
+  const inp = ge('sup-text');
+  const text = (inp?.value || '').trim();
+  if (!text || supBusy) return;
+  supBusy = true;
+  const btn = ge('sup-send'); if (btn) btn.disabled = true;
+  try {
+    const d = await req('/support/send', 'POST', { text });
+    supMsgs = d.messages || [];
+    if (inp) { inp.value = ''; inp.style.height = ''; }
+    supPaint(true);
+  } catch (e) { showToast(e.message, 'error'); }
+  supBusy = false;
+  if (btn) btn.disabled = false;
+}
+function supBadge() {
+  document.querySelectorAll('.sup-dot').forEach(el => { el.style.display = supUnread ? 'inline-block' : 'none'; el.textContent = supUnread || ''; });
+}
+// Quiet check for a reply from the admin (start-up, then every 2 minutes while signed in)
+async function supPeek() {
+  if (!S.token || S.screen === 'support' || document.hidden) return;
+  try {
+    const d = await req('/support/thread?peek=1');
+    const n = d.unread || 0;
+    if (n > supUnread) showToast(S.lang === 'en' ? '💬 New reply from Ostazzi support' : '💬 رد جديد من دعم أستاذي', 'success');
+    supUnread = n; supBadge();
+  } catch (_) {}
+}
+setTimeout(supPeek, 6000);
+setInterval(supPeek, 120000);
+
+function openSupport() { navTo('support'); }
+function tplSupport() {
+  const T = (ar, en) => S.lang === 'en' ? en : ar;
+  if (!S.token) return `
+<div class="screen-header"><div class="screen-title">💬 ${T('تواصل معنا', 'Contact us')}</div></div>
+<div class="screen-body"><div class="info-card" style="text-align:center;padding:26px 16px">
+  <div style="font-size:15px;font-weight:800;margin-bottom:8px">${T('سجّل الدخول أولاً', 'Sign in first')}</div>
+  <div style="font-size:13px;color:var(--text-muted)">${T('المحادثة مع الدعم متاحة بعد تسجيل الدخول.', 'Support chat is available after you sign in.')}</div>
+</div></div>`;
+  setTimeout(supStart, 0);
+  return `
+<div class="screen-header"><div class="screen-title">💬 ${T('تواصل معنا', 'Contact us')}</div></div>
+<div class="screen-body" style="display:flex;flex-direction:column">
+  <div class="info-card" style="max-width:640px;width:100%;margin:0 auto;display:flex;flex-direction:column;padding:12px">
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">${T('اسأل عن أي شيء: الاشتراك، تفعيل Pro، أو مشكلة في التطبيق. نرد في أقرب وقت.', 'Ask anything: subscription, activating Pro, or a problem in the app. We reply as soon as we can.')}</div>
+    <div id="sup-msgs" style="height:min(52vh,460px);overflow-y:auto;padding:4px 2px">${supMsgsHtml()}</div>
+    <div style="display:flex;gap:8px;align-items:flex-end;margin-top:8px">
+      <textarea id="sup-text" class="form-input" rows="1" maxlength="1500" placeholder="${T('اكتب رسالتك…', 'Write your message…')}" style="flex:1;resize:none;min-height:44px;max-height:120px"
+        oninput="this.style.height='';this.style.height=Math.min(this.scrollHeight,120)+'px'"></textarea>
+      <button class="btn btn-primary" id="sup-send" onclick="supSend()" style="min-width:74px;height:44px">${T('إرسال', 'Send')}</button>
+    </div>
+  </div>
+</div>`;
+}
+// ostazzai.com/#support (the link inside a reply notification)
+function openSupportFromHash() {
+  if (location.hash !== '#support') return;
+  const go = (n) => { if (S.user) navTo('support'); else if (n > 0) setTimeout(() => go(n - 1), 500); };
+  go(10);
+}
+window.addEventListener('hashchange', openSupportFromHash);
+setTimeout(openSupportFromHash, 900);
+
+/* ── Admin side: saved key, inbox, ready replies, alerts ───────────────────── */
+const ADMIN_KEY_STORE = 'oz_admin_key';
+const ADMIN_REPLIES_STORE = 'oz_admin_replies';
+let admThreads = null, admUnread = 0, admOpen = null, admTimer = null, admAutoTried = false, admPushOn = false;
+
+function adminSavedKey() { try { return localStorage.getItem(ADMIN_KEY_STORE) || ''; } catch (_) { return ''; } }
+function adminForgetKey() {
+  try { localStorage.removeItem(ADMIN_KEY_STORE); } catch (_) {}
+  adminKey = ''; adminData = null; admThreads = null; admOpen = null;
+  clearInterval(admTimer); admTimer = null;
+  render();
+  showToast('تم حذف المفتاح من هذا الجهاز', 'success');
+}
+// Opens the panel straight away on a device where the key was saved
+function adminAutoLoad() {
+  if (adminData || admAutoTried) return;
+  admAutoTried = true;
+  const k = adminSavedKey();
+  if (k) loadAdminData(k);
+}
+async function admReq(path, method = 'GET', body = null) {
+  const r = await fetch(API + path, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ('Server error ' + r.status));
+  return d;
+}
+function admReplies() {
+  try { const a = JSON.parse(localStorage.getItem(ADMIN_REPLIES_STORE) || 'null'); if (Array.isArray(a)) return a; } catch (_) {}
+  const prices = (typeof LOCAL_PAY !== 'undefined' && LOCAL_PAY.plans || []).filter(p => p.egp > 0).map(p => p.label[0] + ' ' + p.egp + ' ج.م').join('، ');
+  const insta = (typeof LOCAL_PAY !== 'undefined' && LOCAL_PAY.instapay) || '';
+  return [
+    'أهلاً بك في أستاذي 👋 إزاي أقدر أساعدك؟',
+    'للاشتراك في Pro: ' + (prices ? 'الباقات: ' + prices + '. ' : '') + (insta ? 'حوّل المبلغ على InstaPay: ' + insta + ' ' : '') + 'وبعدها اكتب لنا هنا رقم العملية والباقة، وهنفعّل حسابك.',
+    'ممكن تكتب لنا رقم عملية التحويل والباقة اللي اخترتها؟',
+    'استلمنا التحويل ✅ جاري تفعيل Pro على حسابك.',
+    'تم تفعيل Pro على حسابك ✅ اقفل التطبيق وافتحه تاني وهتلاقي الاشتراك شغال.',
+    'شكراً لتواصلك معنا 🌟 بالتوفيق في مذاكرتك!',
+  ];
+}
+function admSaveReplies(a) { try { localStorage.setItem(ADMIN_REPLIES_STORE, JSON.stringify(a)); } catch (_) {} }
+function admUseReply(i) { const t = ge('adm-reply'); if (t) { t.value = admReplies()[i] || ''; t.focus(); } }
+function admAddReply() {
+  const v = (ge('adm-reply')?.value || '').trim();
+  if (!v) return showToast('اكتب الرسالة في الخانة أولاً ثم احفظها', 'error');
+  const a = admReplies(); a.push(v); admSaveReplies(a); admPaintReplies();
+  showToast('تم حفظ الرسالة الجاهزة', 'success');
+}
+function admDelReply(i) {
+  if (!confirm('حذف هذه الرسالة الجاهزة؟')) return;
+  const a = admReplies(); a.splice(i, 1); admSaveReplies(a); admPaintReplies();
+}
+function admRepliesHtml() {
+  return admReplies().map((r, i) => `
+    <span style="display:inline-flex;align-items:center;max-width:100%;background:var(--bg);border:1px solid var(--border);border-radius:16px;margin:0 0 6px 6px;overflow:hidden">
+      <button onclick="admUseReply(${i})" title="${esc(r)}" style="background:none;border:none;color:var(--text);font-family:inherit;font-size:12px;padding:6px 10px;cursor:pointer;max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r)}</button>
+      <button onclick="admDelReply(${i})" title="حذف" style="background:none;border:none;color:var(--text-muted);font-size:12px;padding:6px 8px 6px 6px;cursor:pointer">✕</button>
+    </span>`).join('');
+}
+function admPaintReplies() { const el = ge('adm-replies'); if (el) el.innerHTML = admRepliesHtml(); }
+
+function admBeep() {
+  try {
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    const ctx = new C(), o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + 0.18); setTimeout(() => ctx.close(), 400);
+  } catch (_) {}
+}
+function admInboxHtml() {
+  if (!admThreads) return `<div style="color:var(--text-muted);font-size:13px">⏳</div>`;
+  if (!admThreads.length) return `<div style="color:var(--text-muted);font-size:13px">لا توجد رسائل بعد.</div>`;
+  return admThreads.map(t => `
+    <button onclick="admOpenThread('${escJ(t.id)}')" style="display:flex;width:100%;gap:10px;align-items:center;text-align:start;background:${t.unread ? '#3B82F614' : 'var(--bg)'};border:1px solid ${t.unread ? '#3B82F655' : 'var(--border)'};border-radius:12px;padding:10px 12px;margin-bottom:8px;cursor:pointer;font-family:inherit;color:var(--text)">
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:800;font-size:13px">${esc(t.name || '—')} <span dir="ltr" style="font-weight:400;color:var(--text-muted);font-size:11px">${esc(t.email || '')}</span></div>
+        <div style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.last ? (t.last.from === 'admin' ? '↩ ' : '') + esc(t.last.text) : ''}</div>
+      </div>
+      <div style="text-align:center;flex-shrink:0">
+        ${t.unread ? `<div style="background:#EF4444;color:#fff;border-radius:10px;font-size:11px;font-weight:800;padding:1px 7px;margin-bottom:2px">${t.unread}</div>` : ''}
+        <div style="font-size:10px;color:var(--text-muted)">${supTime(t.updatedAt)}</div>
+      </div>
+    </button>`).join('');
+}
+async function admPoll(first) {
+  if (!adminKey) return;
+  try {
+    const d = await admReq('/support/admin/threads');
+    const was = admUnread;
+    admThreads = d.threads || []; admUnread = d.unread || 0;
+    const box = ge('adm-inbox'); if (box) box.innerHTML = admInboxHtml();
+    const n = ge('adm-unread'); if (n) { n.textContent = admUnread || ''; n.style.display = admUnread ? 'inline-block' : 'none'; }
+    document.title = (admUnread ? '(' + admUnread + ') ' : '') + document.title.replace(/^\(\d+\)\s*/, '');
+    if (!first && admUnread > was) {
+      admBeep();
+      showToast('💬 رسالة جديدة من طالب', 'success');
+      if (document.hidden) sendPushNotification('💬 رسالة جديدة', (admThreads[0]?.name || '') + ': ' + (admThreads[0]?.last?.text || ''));
+    }
+    // The open conversation follows along
+    if (admOpen) {
+      const row = admThreads.find(t => t.id === admOpen.id);
+      if (row && row.unread) admOpenThread(admOpen.id, true);
+    }
+  } catch (_) {}
+}
+function admStart() {
+  if (admTimer) return;
+  admPoll(true);
+  admTimer = setInterval(() => {
+    if (S.screen !== 'admin' || !adminData) { clearInterval(admTimer); admTimer = null; return; }
+    admPoll(false);
+  }, 15000);
+  admPushState();
+}
+function admThreadHtml() {
+  const t = admOpen;
+  if (!t) return '';
+  const u = t.user || {};
+  return `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <button class="btn btn-secondary btn-sm" onclick="admCloseThread()">→ رجوع</button>
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:800;font-size:14px">${esc(t.name || '—')} ${u.pro ? '<span style="color:#10B981;font-size:11px">⭐ Pro حتى ' + new Date(u.planExpiry).toLocaleDateString('ar-EG') + '</span>' : '<span style="color:var(--text-muted);font-size:11px">مجاني</span>'}</div>
+        <div dir="ltr" style="font-size:11px;color:var(--text-muted);text-align:right;user-select:all">${esc(t.email || '')}</div>
+      </div>
+    </div>
+    <div id="adm-msgs" style="height:min(42vh,380px);overflow-y:auto;padding:4px 2px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin-bottom:8px">
+      ${(t.messages || []).map(m => supBubble(m, m.from === 'admin')).join('') || '<div style="color:var(--text-muted);padding:20px;text-align:center">—</div>'}
+    </div>
+    <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px">رسائل جاهزة (اضغط لوضعها في الخانة):</div>
+    <div id="adm-replies" style="margin-bottom:6px">${admRepliesHtml()}</div>
+    <div style="display:flex;gap:8px;align-items:flex-end">
+      <textarea id="adm-reply" class="form-input" rows="2" maxlength="1500" placeholder="اكتب الرد…" style="flex:1;resize:vertical;min-height:52px"></textarea>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <button class="btn btn-primary" id="adm-send" onclick="admSend()" style="min-width:74px">إرسال</button>
+        <button class="btn btn-secondary btn-sm" onclick="admAddReply()" title="حفظ النص المكتوب كرسالة جاهزة">＋ حفظ</button>
+      </div>
+    </div>
+    <div style="font-weight:800;font-size:13px;margin:12px 0 6px">⭐ تفعيل Pro لهذا الطالب</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+      <button class="btn btn-secondary" onclick="admGrantPro(30)">شهر</button>
+      <button class="btn btn-secondary" onclick="admGrantPro(90)">3 شهور</button>
+      <button class="btn btn-secondary" onclick="admGrantPro(365)">سنة</button>
+    </div>
+    <div style="font-size:11px;color:var(--text-muted);margin-top:6px">يفعّل الاشتراك فوراً ويرسل للطالب رسالة تأكيد.</div>`;
+}
+function admPaintThread() {
+  const box = ge('adm-chat'); if (!box) return;
+  const draft = ge('adm-reply')?.value || '';
+  box.innerHTML = admOpen ? admThreadHtml() : '';
+  box.style.display = admOpen ? 'block' : 'none';
+  const list = ge('adm-inbox-wrap'); if (list) list.style.display = admOpen ? 'none' : 'block';
+  if (admOpen) {
+    if (draft && ge('adm-reply')) ge('adm-reply').value = draft;
+    const m = ge('adm-msgs'); if (m) m.scrollTop = m.scrollHeight;
+  }
+}
+async function admOpenThread(id, quiet) {
+  try {
+    admOpen = await admReq('/support/admin/thread/' + encodeURIComponent(id));
+    admPaintThread();
+    if (!quiet) admPoll(true);
+  } catch (e) { if (!quiet) showToast(e.message, 'error'); }
+}
+function admCloseThread() { admOpen = null; admPaintThread(); admPoll(true); }
+async function admSend() {
+  const inp = ge('adm-reply'); const text = (inp?.value || '').trim();
+  if (!text || !admOpen) return;
+  const btn = ge('adm-send'); if (btn) btn.disabled = true;
+  try {
+    const d = await admReq('/support/admin/thread/' + encodeURIComponent(admOpen.id) + '/reply', 'POST', { text });
+    admOpen.messages = d.messages; if (inp) inp.value = '';
+    admPaintThread();
+  } catch (e) { showToast(e.message, 'error'); if (btn) btn.disabled = false; }
+}
+async function admGrantPro(days) {
+  if (!admOpen) return;
+  if (!confirm('تفعيل Pro لمدة ' + days + ' يوم للحساب ' + (admOpen.email || '') + '؟')) return;
+  try {
+    const d = await admReq('/support/admin/thread/' + encodeURIComponent(admOpen.id) + '/pro', 'POST', { days, paid: true });
+    showToast('✅ تم تفعيل Pro حتى ' + new Date(d.planExpiry).toLocaleDateString('ar-EG'), 'success');
+    await admOpenThread(admOpen.id, true);
+  } catch (e) { showToast(e.message, 'error'); }
+}
+// Alerts on this device even when the page is closed (browser push)
+async function admPushState() {
+  try {
+    if (!('serviceWorker' in navigator) || !window.PushManager) return;
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && await reg.pushManager.getSubscription();
+    admPushOn = !!sub && localStorage.getItem('oz_admin_push') === '1';
+    const b = ge('adm-push-btn'); if (b) b.textContent = admPushOn ? '🔕 إيقاف إشعارات هذا الجهاز' : '🔔 تفعيل إشعارات هذا الجهاز';
+  } catch (_) {}
+}
+async function admPushToggle() {
+  const b = ge('adm-push-btn');
+  try {
+    if (!window.Notification || !('serviceWorker' in navigator) || !window.PushManager) {
+      return showToast('هذا المتصفح لا يدعم الإشعارات. على iPhone: أضف الصفحة إلى الشاشة الرئيسية أولاً ثم افتحها من هناك.', 'error');
+    }
+    if (b) b.disabled = true;
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    if (admPushOn) {
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) await admReq('/support/admin/push', 'DELETE', { endpoint: sub.endpoint }).catch(() => {});
+      localStorage.removeItem('oz_admin_push');
+      showToast('تم إيقاف الإشعارات على هذا الجهاز', 'success');
+    } else {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') throw new Error('تم رفض الإشعارات — اسمح بها من إعدادات المتصفح');
+      const k = await fetch(API + '/push/vapid-key'); if (!k.ok) throw new Error('الإشعارات غير مفعّلة على الخادم');
+      const { publicKey } = await k.json();
+      const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
+      await admReq('/support/admin/push', 'POST', { subscription: sub });
+      localStorage.setItem('oz_admin_push', '1');
+      showToast('✅ هيوصلك إشعار مع كل رسالة جديدة', 'success');
+    }
+  } catch (e) { showToast(e.message, 'error'); }
+  if (b) b.disabled = false;
+  admPushState();
+}
+function tplAdminInbox() {
+  setTimeout(admStart, 0);
+  return `
+  <div class="info-card" style="margin-bottom:16px;border-color:#3B82F655">
+    <div id="adm-inbox-wrap" style="display:${admOpen ? 'none' : 'block'}">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+        <div style="font-weight:800">💬 رسائل الطلاب <span id="adm-unread" style="display:${admUnread ? 'inline-block' : 'none'};background:#EF4444;color:#fff;border-radius:10px;font-size:11px;padding:1px 7px">${admUnread || ''}</span></div>
+        <button class="btn btn-secondary btn-sm" id="adm-push-btn" onclick="admPushToggle()">🔔 تفعيل إشعارات هذا الجهاز</button>
+      </div>
+      <div id="adm-inbox" style="max-height:360px;overflow-y:auto">${admInboxHtml()}</div>
+      <div style="font-size:11px;color:var(--text-muted);margin-top:6px">تتحدّث تلقائياً كل 15 ثانية مع صوت تنبيه. على iPhone: أضف الصفحة إلى الشاشة الرئيسية لتصلك الإشعارات والصفحة مغلقة.</div>
+    </div>
+    <div id="adm-chat" style="display:${admOpen ? 'block' : 'none'}">${admOpen ? admThreadHtml() : ''}</div>
+  </div>`;
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -30876,7 +31248,7 @@ async function requestPushPermission() {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo';
     await fetch(API + '/push/subscribe', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(S.token ? { Authorization: 'Bearer ' + S.token } : {}) },
       body: JSON.stringify({
         subscription,
         reminderTime: S.reminderTime || '19:00',

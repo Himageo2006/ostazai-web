@@ -1,6 +1,6 @@
 // OstazAI Service Worker v3.0
 // Version bump forces cache refresh on all clients
-const CACHE_VERSION = 'ostazai-v393';
+const CACHE_VERSION = 'ostazai-v394';
 
 // Network first, but never wait on a dead-slow connection when a saved copy exists:
 // after `ms` the cached copy is served and the network answer only refreshes the cache.
@@ -121,7 +121,8 @@ self.addEventListener('push', e => {
       badge: '/og-image.svg',
       dir:   'rtl',
       lang:  'ar',
-      tag:   'ostazai-reminder',
+      tag:   data.tag || 'ostazai-reminder',
+      data:  { url: data.url || '/' },
       vibrate: [200, 100, 200],
       actions: [
         { action: 'open',    title: '📖 افتح التطبيق' },
@@ -136,10 +137,13 @@ self.addEventListener('notificationclick', e => {
   if (e.action === 'open' || !e.action) {
     e.waitUntil(
       clients.matchAll({ type: 'window' }).then(clientList => {
+        const url = (e.notification.data && e.notification.data.url) || '/';
         if (clientList.length > 0) {
-          return clientList[0].focus();
+          const c = clientList[0];
+          if (url !== '/' && c.navigate) return c.navigate(url).then(w => (w || c).focus()).catch(() => c.focus());
+          return c.focus();
         }
-        return clients.openWindow('/');
+        return clients.openWindow(url);
       })
     );
   }
