@@ -21428,7 +21428,8 @@ function tplShell(content) {
     { s:'profile',     icon:'👤', label: t('الملف','profile') },
     { s:'upgrade',     icon:'⭐',  label:'Pro' },
     { s:'support',     icon:'💬', label: (S.lang==='en'?'Contact us':'تواصل معنا') + ' <span class="sup-dot" style="display:'+(supUnread?'inline-block':'none')+';background:#EF4444;color:#fff;border-radius:10px;font-size:10px;padding:0 6px">'+(supUnread||'')+'</span>' },
-    ...(S.screen === 'admin' ? [{ s:'admin', icon:'🛡', label:'Admin' }] : []),
+    // Shown on the admin's own device (key saved there), so the Home Screen app can reach the panel
+    ...((S.screen === 'admin' || (!IS_APP && adminSavedKey())) ? [{ s:'admin', icon:'🛡', label:'Admin' }] : []),
   ].filter(n => !(IS_APP && !IS_STORE_APP && n.s === 'upgrade'))  // hide purchase entry on Android (free); iOS keeps it for Apple IAP
   const navItems = nav.map(n => `
     <button class="nav-item${S.screen===n.s?' active':''}" onclick="navTo('${n.s}')" style="width:100%;text-align:right;background:none;border:none;cursor:pointer;font-family:Cairo,sans-serif">
@@ -22322,7 +22323,7 @@ function tplProfile() {
   const isPro = u.plan === 'pro' && (!u.planExpiry || new Date(u.planExpiry) > new Date());
   return `
 <div class="screen-header">
-  <div class="screen-title">👤 ${t('ملفي الشخصي','myProfile').replace('👤 ','')}</div>
+  <div class="screen-title" onclick="adminTap()">👤 ${t('ملفي الشخصي','myProfile').replace('👤 ','')}</div>
   <button onclick="doLogout()" style="background:#EF444420;border:1px solid #EF444440;color:#EF4444;padding:6px 14px;border-radius:10px;font-family:Cairo,sans-serif;font-size:13px;font-weight:700;cursor:pointer">
     🚪 ${L('Sign Out','خروج')}
   </button>
@@ -30962,6 +30963,14 @@ const ADMIN_KEY_STORE = 'oz_admin_key';
 const ADMIN_REPLIES_STORE = 'oz_admin_replies';
 let admThreads = null, admUnread = 0, admOpen = null, admTimer = null, admAutoTried = false, admPushOn = false;
 
+// Way into the admin page where there is no address bar (Home Screen icon): tap the profile title 5 times.
+// The page still asks for the admin key.
+let _admTaps = [];
+function adminTap() {
+  const now = Date.now();
+  _admTaps = _admTaps.filter(t => now - t < 3000); _admTaps.push(now);
+  if (_admTaps.length >= 5 && !IS_APP && S.user) { _admTaps = []; navTo('admin'); }
+}
 function adminSavedKey() { try { return localStorage.getItem(ADMIN_KEY_STORE) || ''; } catch (_) { return ''; } }
 function adminForgetKey() {
   try { localStorage.removeItem(ADMIN_KEY_STORE); } catch (_) {}

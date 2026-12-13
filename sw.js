@@ -1,6 +1,6 @@
 // OstazAI Service Worker v3.0
 // Version bump forces cache refresh on all clients
-const CACHE_VERSION = 'ostazai-v394';
+const CACHE_VERSION = 'ostazai-v395';
 
 // Network first, but never wait on a dead-slow connection when a saved copy exists:
 // after `ms` the cached copy is served and the network answer only refreshes the cache.
