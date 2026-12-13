@@ -30941,10 +30941,10 @@ function tplSupport() {
   <div class="info-card" style="max-width:640px;width:100%;margin:0 auto;display:flex;flex-direction:column;padding:12px">
     <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">${T('اسأل عن أي شيء: الاشتراك، تفعيل Pro، أو مشكلة في التطبيق. نرد في أقرب وقت.', 'Ask anything: subscription, activating Pro, or a problem in the app. We reply as soon as we can.')}</div>
     <div id="sup-msgs" style="height:min(52vh,460px);overflow-y:auto;padding:4px 2px">${supMsgsHtml()}</div>
-    <div style="display:flex;gap:8px;align-items:flex-end;margin-top:8px">
-      <textarea id="sup-text" class="form-input" rows="1" maxlength="1500" placeholder="${T('اكتب رسالتك…', 'Write your message…')}" style="flex:1;resize:none;min-height:44px;max-height:120px"
-        oninput="this.style.height='';this.style.height=Math.min(this.scrollHeight,120)+'px'"></textarea>
-      <button class="btn btn-primary" id="sup-send" onclick="supSend()" style="min-width:74px;height:44px">${T('إرسال', 'Send')}</button>
+    <div style="margin-top:8px">
+      <textarea id="sup-text" class="form-input" rows="2" maxlength="1500" placeholder="${T('اكتب رسالتك…', 'Write your message…')}" style="display:block;width:100%;box-sizing:border-box;resize:none;min-height:64px;max-height:160px;font-size:16px;margin-bottom:8px"
+        oninput="this.style.height='';this.style.height=Math.min(this.scrollHeight,160)+'px'"></textarea>
+      <button class="btn btn-primary" id="sup-send" onclick="supSend()" style="display:block;width:100%;height:46px">${T('إرسال', 'Send')}</button>
     </div>
   </div>
 </div>`;
@@ -31100,10 +31100,10 @@ function admThreadHtml() {
     </div>
     <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px">رسائل جاهزة (اضغط لوضعها في الخانة):</div>
     <div id="adm-replies" style="margin-bottom:6px">${admRepliesHtml()}</div>
-    <div style="display:flex;gap:8px;align-items:flex-end">
-      <textarea id="adm-reply" class="form-input" rows="2" maxlength="1500" placeholder="اكتب الرد…" style="flex:1;resize:vertical;min-height:52px"></textarea>
-      <div style="display:flex;flex-direction:column;gap:6px">
-        <button class="btn btn-primary" id="adm-send" onclick="admSend()" style="min-width:74px">إرسال</button>
+    <div>
+      <textarea id="adm-reply" class="form-input" rows="3" maxlength="1500" placeholder="اكتب الرد…" style="display:block;width:100%;box-sizing:border-box;resize:vertical;min-height:76px;font-size:16px;margin-bottom:8px"></textarea>
+      <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px">
+        <button class="btn btn-primary" id="adm-send" onclick="admSend()">إرسال</button>
         <button class="btn btn-secondary btn-sm" onclick="admAddReply()" title="حفظ النص المكتوب كرسالة جاهزة">＋ حفظ</button>
       </div>
     </div>
