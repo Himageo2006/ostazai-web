@@ -21569,6 +21569,34 @@ const MOTIVATIONAL_QUOTES = [
   { text: 'النجاح يأتي لمن يتعلم من أخطائه ويستمر.', author: 'حكمة عالمية' },
 ];
 
+// First visit: one tap from the home screen to a first answer
+function askFirst(q) {
+  q = String(q || '').trim();
+  if (!q) { const i = ge('f-firstq'); if (i) i.focus(); return; }
+  try { localStorage.setItem('ctx_chosen', '1'); } catch (_) {}
+  S.screen = 'chat'; render();
+  setTimeout(() => { const inp = ge('f-msg'); if (inp) { inp.value = q; sendMsg(); } }, 80);
+}
+function tplFirstQuestion() {
+  if ((S.history && S.history.length) || (S.messages && S.messages.length) || ((S.stats || {}).totalChats > 0)) return '';
+  const en = S.lang === 'en', sub = esc(S.subject || '');
+  const chips = en
+    ? [['💡 Explain the basics', 'Explain the key concepts of ' + sub + ' in simple terms'], ['📝 3 practice questions', 'Give me 3 practice questions on ' + sub + ' with answers'], ['🎯 How to revise', 'How do I revise ' + sub + ' before the exam?']]
+    : [['💡 اشرح لي الأساسيات', 'اشرح لي أهم مفاهيم ' + sub + ' بطريقة مبسّطة'], ['📝 3 أسئلة تدريب', 'أعطني 3 أسئلة تدريب في ' + sub + ' مع الحل'], ['🎯 كيف أذاكر؟', 'كيف أذاكر ' + sub + ' قبل الامتحان؟']];
+  return `
+  <div style="width:calc(100% - 24px);max-width:520px;margin:12px auto 0;background:linear-gradient(135deg,#F59E0B1F,#2563EB1F);border:1.5px solid #F59E0B88;border-radius:16px;padding:14px">
+    <div style="font-size:16px;font-weight:900;margin-bottom:2px">${en ? '👋 Ask your first question' : '👋 اسأل سؤالك الأول الآن'}</div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px">${en ? 'Type any homework question and get a step-by-step answer in seconds.' : 'اكتب أي سؤال من واجبك وخذ الشرح خطوة بخطوة في ثوانٍ.'}</div>
+    <div style="display:flex;gap:8px">
+      <input id="f-firstq" class="chat-input" style="min-width:0" placeholder="${en ? 'Type your question...' : 'اكتب سؤالك هنا...'}" onkeydown="if(event.key==='Enter')askFirst(this.value)"/>
+      <button style="background:var(--primary);color:#fff;border:none;border-radius:12px;padding:0 16px;min-width:76px;width:auto;height:44px;white-space:nowrap;flex-shrink:0;font-family:Cairo,sans-serif;font-size:14px;font-weight:800;cursor:pointer" onclick="askFirst(ge('f-firstq').value)">${en ? 'Ask ➤' : 'اسأل ➤'}</button>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">
+      ${chips.map(c => `<button style="background:var(--bg-card);border:1.5px solid var(--border);border-radius:20px;padding:7px 12px;font-family:Cairo,sans-serif;font-size:12px;font-weight:700;color:var(--text);cursor:pointer" data-q="${c[1]}" onclick="askFirst(this.dataset.q)">${c[0]}</button>`).join('')}
+    </div>
+  </div>`;
+}
+
 function tplHome() {
   // Local bilingual helper that follows the APP language (S.lang), not the IGCSE hub language.
   // (The global L() keys off S.igcseLang, which left the home screen stuck in English.)
@@ -21640,6 +21668,8 @@ function tplHome() {
       </div>
     </div>
   </div>
+
+  ${tplFirstQuestion()}
 
   <!-- ═══ Download App Banner ═══ -->
   <div style="width:calc(100% - 32px);max-width:520px;margin:16px auto 0">${appDownloadCard(true)}</div>
@@ -27257,7 +27287,15 @@ function tplLocalPay() {
   </div>`;
 }
 
+// Tell the server once per visit that the payment screen was opened (admin page count)
+let _payViewSent = false;
+function trackPayView() {
+  if (_payViewSent) return; _payViewSent = true;
+  try { fetch(API + '/visits/pay', { method: 'POST', headers: S.token ? { Authorization: 'Bearer ' + S.token } : {} }).catch(() => {}); } catch (_) {}
+}
+
 function tplUpgrade() {
+  if (!(IS_APP && !IS_STORE_APP)) trackPayView();
   const T = (ar, en) => S.lang === 'en' ? en : ar;
   const u = S.user || {};
   const isPro = u.plan === 'pro' && (!u.planExpiry || new Date(u.planExpiry) > new Date());
@@ -30575,7 +30613,7 @@ function tplAdmin() {
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px">
     ${[
       { label:'إجمالي المستخدمين', val: d.users.total, color:'#3B82F6' },
-      { label:'مستخدمو اليوم', val: d.users.today, color:'#10B981' },
+      { label:'تسجيلات اليوم', val: d.users.today, color:'#10B981' },
       { label:'هذا الأسبوع', val: d.users.week, color:'#F59E0B' },
       { label:'مشتركو Pro', val: d.users.pro, color:'#8B5CF6' },
       { label:'إجمالي الأسئلة', val: d.questions.total.toLocaleString(), color:'#EF4444' },
@@ -30585,6 +30623,18 @@ function tplAdmin() {
       <div style="font-size:10px;color:var(--text-muted);margin-top:4px">${k.label}</div>
     </div>`).join('')}
   </div>
+
+  ${d.funnel ? (() => { const f = d.funnel; const row = (label, a, b, note) => `<div style="display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--border)"><div style="flex:1;font-size:13px">${label}${note ? `<div style="font-size:10px;color:var(--text-muted)">${note}</div>` : ''}</div><div style="font-size:17px;font-weight:900;color:var(--primary);min-width:38px;text-align:center">${a}</div><div style="font-size:13px;font-weight:700;color:var(--text-muted);min-width:38px;text-align:center">${b}</div></div>`; return `
+  <div class="info-card" style="margin-bottom:16px">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><span style="flex:1;font-weight:800">🚦 الاستخدام والوصول للدفع</span><span style="font-size:10px;color:var(--text-muted);min-width:38px;text-align:center">اليوم</span><span style="font-size:10px;color:var(--text-muted);min-width:38px;text-align:center">7 أيام</span></div>
+    ${row('سألوا سؤالاً', f.askedToday, f.askedWeek, 'حسابات استخدمت المحادثة')}
+    ${row('استهلكوا الأسئلة الثلاثة', f.atLimitToday, '—', 'حسابات مجانية وصلت للحد اليوم')}
+    ${row('أوقفهم الحد اليومي', f.blockedToday, f.blockedWeek, 'حاولوا سؤالاً رابعاً')}
+    ${row('فتحوا شاشة الاشتراك', f.payToday, f.payWeek, 'حسابات مسجّلة')}
+    ${row('زوار أوقفهم الحد', f.guestBlockedToday, f.guestBlockedWeek, 'بدون حساب (عدد المرات)')}
+    ${row('زوار فتحوا شاشة الاشتراك', f.guestPayToday, f.guestPayWeek, 'بدون حساب (عدد المرات)')}
+    <div style="font-size:11px;color:var(--text-muted);margin-top:8px">لم يسألوا أي سؤال منذ التسجيل: <b>${f.neverAsked}</b> من ${d.users.total} · العدّ للحد وشاشة الاشتراك بدأ مع هذا التحديث</div>
+  </div>`; })() : ''}
 
   <!-- Daily Signups Chart -->
   ${d.dailySignups ? `
