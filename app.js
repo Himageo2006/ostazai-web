@@ -27962,14 +27962,57 @@ function iapPriceText(plan) {
   if (IAP_PRICES_SUPPORTED) return '…';
   return (plan === 'yearly' ? '$34.99' : '$5.99') + ' / ' + per;
 }
+// The store did not answer: say so instead of waiting forever (seen on networks that block the
+// subscription service). Old app versions cannot report this themselves, so the page keeps time.
+let _iapPriceTimer = null, _iapBuyTimer = null;
+function iapStoreUnreachable() {
+  const msg = ge('iap-msg');
+  if (!msg) return;
+  msg.style.display = 'block'; msg.style.color = '#EF4444';
+  msg.innerHTML = '❌ ' + (S.lang === 'en'
+    ? 'Could not reach the store. Check your internet or try another network (mobile data), then '
+    : 'تعذّر الاتصال بالمتجر. تحقق من الإنترنت أو جرّب شبكة أخرى (بيانات الهاتف)، ثم ')
+    + '<a href="#" onclick="iapRetry();return false" style="color:var(--primary);text-decoration:underline">'
+    + (S.lang === 'en' ? 'try again' : 'أعد المحاولة') + '</a>.';
+}
+function iapRetry() {
+  const msg = ge('iap-msg');
+  if (msg) { msg.style.display = 'none'; msg.textContent = ''; }
+  for (const p of ['monthly', 'yearly']) { const el = ge('iap-price-' + p); if (el) el.innerHTML = iapPriceText(p); }
+  clearTimeout(_iapPriceTimer); _iapPriceTimer = null;
+  requestIAPPrices();
+}
+// A server message written as "Arabic · English" is shown in the reader's language only
+function iapOneLang(t) {
+  t = String(t || '');
+  const parts = t.split(' · ');
+  if (parts.length === 2) t = S.lang === 'en' ? parts[1] : parts[0];
+  if (/مربوط بحساب آخر|linked to another account/i.test(t)) {
+    t = S.lang === 'en'
+      ? 'This subscription is already active on another Ostazzi account. Sign in with that account to use it.'
+      : 'هذا الاشتراك مفعّل بالفعل على حساب آخر في أستاذي. سجّل الدخول بذلك الحساب لاستخدامه.';
+  }
+  return t;
+}
 function requestIAPPrices() {
   if (!IAP_PRICES_SUPPORTED || _iapPrices || !window.ReactNativeWebView) return;
   try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'requestIAPPrices' })); } catch (_) {}
+  if (_iapPriceTimer) return;
+  _iapPriceTimer = setTimeout(() => {
+    _iapPriceTimer = null;
+    if (_iapPrices) return;
+    for (const p of ['monthly', 'yearly']) { const el = ge('iap-price-' + p); if (el) el.textContent = '—'; }
+    const msg = ge('iap-msg');
+    if (msg && msg.style.display === 'none') iapStoreUnreachable();
+  }, 12000);
 }
 function handleIAPPrices(d) {
   if (!d || (!d.monthly && !d.yearly)) return;
   _iapPrices = { monthly: String(d.monthly || '').slice(0, 30), yearly: String(d.yearly || '').slice(0, 30) };
   for (const p of ['monthly', 'yearly']) { const el = ge('iap-price-' + p); if (el) el.innerHTML = iapPriceText(p); }
+  clearTimeout(_iapPriceTimer); _iapPriceTimer = null;
+  const msg = ge('iap-msg');
+  if (msg && /iapRetry/.test(msg.innerHTML)) { msg.style.display = 'none'; msg.textContent = ''; }
 }
 
 function requestIAPPurchase(plan) {
@@ -27984,6 +28027,15 @@ function requestIAPPurchase(plan) {
   if (window.ReactNativeWebView) {
     window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'requestIAPPurchase', plan }));
   }
+  // With prices on screen the store is reachable and its own payment sheet takes over.
+  // Without them, nothing may ever open: stop waiting after 20 seconds.
+  clearTimeout(_iapBuyTimer);
+  if (IAP_PRICES_SUPPORTED && !_iapPrices) {
+    _iapBuyTimer = setTimeout(() => {
+      const m = ge('iap-msg');
+      if (m && m.textContent.indexOf('⏳') === 0 && !_iapPrices) iapStoreUnreachable();
+    }, 20000);
+  }
 }
 
 function restoreIAPPurchases() {
@@ -27996,6 +28048,7 @@ function restoreIAPPurchases() {
 
 async function handleIAPSuccess(data) {
   const { customerId, plan } = data || {};
+  clearTimeout(_iapBuyTimer);
   const msg = ge('iap-msg');
   if (!customerId) { if (msg) { msg.style.color='#EF4444'; msg.textContent='❌ خطأ في البيانات'; } return; }
   if (msg) { msg.style.display='block'; msg.style.color='var(--text-muted)'; msg.textContent='⏳ ' + (S.lang==='en'?'Verifying...':'جارٍ التحقق...'); }
@@ -28009,16 +28062,17 @@ async function handleIAPSuccess(data) {
       S.screen = 'home';
       render();
     } else {
-      if (msg) { msg.style.color='#EF4444'; msg.textContent='❌ ' + (d.error || (S.lang==='en'?'Verification failed':'فشل التحقق')); }
+      if (msg) { msg.style.color='#EF4444'; msg.textContent='❌ ' + (iapOneLang(d.error) || (S.lang==='en'?'Verification failed':'فشل التحقق')); }
     }
   } catch(e) {
-    if (msg) { msg.style.color='#EF4444'; msg.textContent='❌ ' + (e.message || (S.lang==='en'?'Connection error':'خطأ في الاتصال')); }
+    if (msg) { msg.style.color='#EF4444'; msg.textContent='❌ ' + (iapOneLang(e.message) || (S.lang==='en'?'Connection error':'خطأ في الاتصال')); }
   }
 }
 
 function handleIAPError(errorMsg) {
+  clearTimeout(_iapBuyTimer);
   const msg = ge('iap-msg');
-  if (msg) { msg.style.display='block'; msg.style.color='#EF4444'; msg.textContent='❌ ' + (errorMsg || (S.lang==='en'?'Purchase failed':'فشل الشراء')); }
+  if (msg) { msg.style.display='block'; msg.style.color='#EF4444'; msg.textContent='❌ ' + (iapOneLang(errorMsg) || (S.lang==='en'?'Purchase failed':'فشل الشراء')); }
 }
 
 async function handleAppleCredential(response) {
