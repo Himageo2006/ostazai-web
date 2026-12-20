@@ -8020,6 +8020,69 @@ const CURRICULA = {
     }
   },
 
+  /* ═══ الجامعات المصرية — مقررات جامعية (أُضيف ديسمبر 2026) ═══
+     قائمة الموضوعات تتبع فصول الكتاب المقرر؛ الشرح يكتبه المعلم بأسلوبه (لا يُنسخ نص الكتاب). */
+  egypt_uni: {
+    label:'🎓 الجامعات المصرية',
+    grades:{
+      uni_menofia_psy1:{ label:'جامعة المنوفية — كلية الآداب — علم النفس — الفرقة الأولى', subjects:[
+        mkSubj('مقدمة في البيولوجيا 118 (علم وظائف الأعضاء)','🫀',S_BIO,
+          'العضلات والحركة: أنواع العضلات الثلاثة (الهيكلية والملساء والقلبية)',
+          'العضلات والحركة: تركيب العضلة الهيكلية والتركيب المجهري للّيفة العضلية',
+          'العضلات والحركة: العضلة المحرِّكة والمؤازرة والمضادة وكيف تحدث الحركة',
+          'العضلات والحركة: أنواع تقلصات العضلات الهيكلية (النفضي والتكززي والسُّلَّمي والتوتري)',
+          'العضلات والحركة: تنبيه العضلة — المنبه الأدنى والمنبه الأقصى',
+          'العضلات والحركة: حركات الجسم التي تحدثها العضلات واضطرابات العضلات',
+          'التناسق العصبي: العصبونات والدبق العصبي',
+          'التناسق العصبي: أنواع العصبونات (الحسية والحركية والبينية)',
+          'التناسق العصبي: القوس الانعكاسي والأفعال المنعكسة',
+          'التناسق العصبي: السيال العصبي وكيف ينتقل',
+          'التناسق العصبي: المرسلات العصبية (الأستيل كولين والكاتيكولامينات والسيروتونين)',
+          'التناسق العصبي: الحبل الشوكي والأعصاب الشوكية',
+          'التناسق العصبي: جذع الدماغ (النخاع والجسر والدماغ المتوسط)',
+          'التناسق العصبي: الدماغ البيني — المهاد والوطاء',
+          'التناسق العصبي: المخ وفصوصه ووظائفه',
+          'التناسق العصبي: المخيخ ووظائفه',
+          'التناسق العصبي: الأعصاب القحفية الاثنا عشر',
+          'التناسق العصبي: الجهاز العصبي الذاتي — الودي ونظير الودي',
+          'التناسق الهرموني: الغدد الصماء والهرمونات — مقدمة',
+          'التناسق الهرموني: الغدة النخامية الأمامية وهرموناتها',
+          'التناسق الهرموني: الغدة النخامية الخلفية (الهرمون المضاد لإدرار البول والأوكسيتوسين)',
+          'التناسق الهرموني: الغدة الدرقية والكالسيتونين وتنظيم الكالسيوم',
+          'التناسق الهرموني: قشرة الكظر وهرموناتها',
+          'التناسق الهرموني: نخاع الكظر — الأبينفرين واستجابة القتال أو الفرار',
+          'التناسق الهرموني: جزر لانجرهانز — الإنسولين والجلوكاجون والسكري',
+          'التناسق الهرموني: الغدة الزعترية والغدة الصنوبرية والهرمونات الجنسية',
+          'التناسق الهرموني: أمراض الغدد الصماء (القماءة والسكري الكاذب وغيرها)',
+          'الدم: مكونات الدم وخلايا الدم الحمراء وفقر الدم',
+          'الدم: خلايا الدم البيضاء والبلعمة',
+          'الدم: الصفائح الدموية وتجلط الدم',
+          'الدم: بلازما الدم وحجم الدم',
+          'الدم: فصائل الدم ABO ونقل الدم',
+          'الدم: العامل الريصي (Rh)',
+          'القلب والأوعية الدموية: موقع القلب وتركيبه وحجراته',
+          'القلب والأوعية الدموية: أغشية القلب (الشغاف والتأمور)',
+          'القلب والأوعية الدموية: جهاز التوصيل في القلب',
+          'القلب والأوعية الدموية: الشرايين والأوردة والشعيرات ووظائفها',
+          'القلب والأوعية الدموية: الدورة الجهازية والرئوية والدورة البابية الكبدية',
+          'القلب والأوعية الدموية: ضغط الدم والعوامل المؤثرة فيه',
+          'الاغتذاء والهضم: القناة الهضمية وأعضاء الجهاز الهضمي',
+          'الاغتذاء والهضم: الفم والأسنان والغدد اللعابية',
+          'الاغتذاء والهضم: البلعوم والمريء والمعدة',
+          'الاغتذاء والهضم: الكبد والحويصلة الصفراوية',
+          'الاغتذاء والهضم: البنكرياس والعصارة البنكرياسية',
+          'الاغتذاء والهضم: الأمعاء والصفاق',
+          'الاغتذاء والهضم: هضم الكربوهيدرات والبروتينات والدهون',
+          'الاغتذاء والهضم: الامتصاص',
+          'الاغتذاء والهضم: أيض الكربوهيدرات وتنظيم جلوكوز الدم',
+          'الاغتذاء والهضم: أيض الدهون والبروتينات ومعدل الأيض',
+          'الآثار الفسيولوجية على السلوك: الناقلات العصبية والسلوك (الدوبامين والسيروتونين والنورأدرينالين)',
+          'الآثار الفسيولوجية على السلوك: الهرمونات والسلوك (الكورتيزول والأوكسيتوسين والهرمونات الجنسية)',
+          'الآثار الفسيولوجية على السلوك: الأيض والمزاج والتركيز وسلوك التغذية'),
+      ]},
+    }
+  },
+
   igcse: {
     label:'🎓 IGCSE / Cambridge',
     // One entry per school year. Primary follows the Cambridge Primary frameworks (Stages 1–6),
@@ -22908,6 +22971,13 @@ const gdrive = id => `https://drive.google.com/file/d/${id}/preview`;
 const gdown  = id => `https://drive.google.com/uc?id=${id}&export=download`;
 
 const TEXTBOOK_DB = {
+  egypt_uni: {
+    uni_menofia_psy1: [
+      { subj:'مقدمة في البيولوجيا 118 (علم وظائف الأعضاء)', icon:'🫀', color:'#EC4899', books:[
+        { title:'مقدمة في البيولوجيا 118 — علم وظائف الأعضاء', term:'الفرقة الأولى — الترم الأول 2026', badge:'🎓 جامعة المنوفية', external:true, url:'ubooks/bio118-menofia-psy1.pdf' },
+      ]},
+    ],
+  },
   egypt: {
     primary: [
       { subj:'اللغة العربية', icon:'📜', color:'#8B5CF6', books:[
@@ -27068,7 +27138,7 @@ ${viewer}`;
     pyp:'primary', myp1:'middle', myp2:'middle', myp3:'middle', myp4:'middle', myp5:'middle', dp1:'high', dp2:'high' };
   const dbEntry  = TEXTBOOK_DB[S.curriculum] || {};  // no Egyptian fallback — other countries shouldn't show Egyptian books
   // Per-year curricula (IGCSE y1–y9, American k–g12/ap) may have a shelf of their own; else the stage bucket.
-  const gradeKey = (/^(y[0-9]|g[0-9]|k$|ap$|as$|a2$|olevel$|igcse$|ias$|ia2$|pyp$|myp[0-9]|dp[0-9]|c[0-9]|f$|cp$|ce[12]$|cm[12]$|sixieme$|cinquieme$|quatrieme$|troisieme$|seconde$|premiere$|terminale$|kl[0-9]|az_|prim[1-6]$|prep[1-3]$|high)/.test(S.grade) && S.grade in dbEntry) ? S.grade : (gradeMap[S.grade] || 'high');
+  const gradeKey = (/^(uni_|y[0-9]|g[0-9]|k$|ap$|as$|a2$|olevel$|igcse$|ias$|ia2$|pyp$|myp[0-9]|dp[0-9]|c[0-9]|f$|cp$|ce[12]$|cm[12]$|sixieme$|cinquieme$|quatrieme$|troisieme$|seconde$|premiere$|terminale$|kl[0-9]|az_|prim[1-6]$|prep[1-3]$|high)/.test(S.grade) && S.grade in dbEntry) ? S.grade : (gradeMap[S.grade] || 'high');
   // A curriculum that declares a bucket means it, even an empty one: that shows the
   // "Books coming soon" panel instead of falling through to `high`. `american` declares
   // primary and middle empty on purpose -- OpenStax is college/high-school only, and this
@@ -27094,7 +27164,7 @@ ${viewer}`;
 
   const categories = [
     {
-      title: '📚 كتب الوزارة والمناهج الرسمية',
+      title: S.curriculum === 'egypt_uni' ? '📚 الكتب المقررة' : '📚 كتب الوزارة والمناهج الرسمية',
       color: '#3B82F6',
       links: [
         { name:'بوابة التعليم المصري', url:'https://www.moe.gov.eg', icon:'🏛️', desc:'وزارة التربية والتعليم' },
@@ -27145,7 +27215,7 @@ ${viewer}`;
   <div style="background:linear-gradient(135deg,#1E293B,#253047);border:1px solid #3B82F633;border-radius:16px;padding:16px;margin-bottom:20px;display:flex;align-items:center;gap:14px">
     <div style="font-size:40px">📚</div>
     <div>
-      <div style="font-size:16px;font-weight:900;color:var(--text)">${S.lang==='en'?'Official Textbook Library':'مكتبة كتب الوزارة'}</div>
+      <div style="font-size:16px;font-weight:900;color:var(--text)">${S.lang==='en'?'Official Textbook Library':(S.curriculum==='egypt_uni'?'مكتبة الكتب المقررة':'مكتبة كتب الوزارة')}</div>
       <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${curData.label} · ${gradeData.label} · ${S.lang==='en'?'Read or download the book in the app':'اقرأ الكتاب مباشرة داخل التطبيق'}</div>
     </div>
   </div>
@@ -27509,7 +27579,7 @@ function tplUpgrade() {
 
 // English display names for the Arab-country curricula (international ones already have English labels).
 const CUR_EN_NAME = {
-  egypt:'🇪🇬 Egypt', egypt_ext:'🇪🇬 Egypt — Extra Books', egypt_lang:'🇪🇬 Egypt — Languages Schools', azhar:'🕌 Al-Azhar', saudi:'🇸🇦 Saudi Arabia', uae:'🇦🇪 UAE',
+  egypt:'🇪🇬 Egypt', egypt_ext:'🇪🇬 Egypt — Extra Books', egypt_lang:'🇪🇬 Egypt — Languages Schools', azhar:'🕌 Al-Azhar', egypt_uni:'🎓 Egyptian Universities', saudi:'🇸🇦 Saudi Arabia', uae:'🇦🇪 UAE',
   kuwait:'🇰🇼 Kuwait', qatar:'🇶🇦 Qatar', bahrain:'🇧🇭 Bahrain', oman:'🇴🇲 Oman', jordan:'🇯🇴 Jordan',
   palestine:'🇵🇸 Palestine', lebanon:'🇱🇧 Lebanon', syria:'🇸🇾 Syria', iraq:'🇮🇶 Iraq', libya:'🇱🇾 Libya',
   sudan:'🇸🇩 Sudan', yemen:'🇾🇪 Yemen', morocco:'🇲🇦 Morocco', algeria:'🇩🇿 Algeria', tunisia:'🇹🇳 Tunisia',
@@ -28439,6 +28509,7 @@ const CURRICULUM_LABELS = {
   egypt:'المنهج المصري (بكالوريا )',
   egypt_lang:'المنهج المصري — مدارس اللغات (الرياضيات والعلوم باللغة الإنجليزية)',
   azhar:'التعليم الأزهري (قطاع المعاهد الأزهرية)',
+  egypt_uni:'مقرر جامعي في الجامعات المصرية — اشرح بمستوى طالب جامعي مع المصطلحات العلمية بالعربية والإنجليزية',
   saudi:'المنهج السعودي الحكومي',
   uae:'المنهج الإماراتي (ADEC/KHDA)',
   kuwait:'المنهج الكويتي',
@@ -28496,7 +28567,7 @@ function openTextbookExplainByName(subjName, curricLabel, mode) {
     pyp:'primary', myp1:'middle', myp2:'middle', myp3:'middle', myp4:'middle', myp5:'middle', dp1:'high', dp2:'high' };
   const dbEntry  = TEXTBOOK_DB[S.curriculum] || {};  // no Egyptian fallback — other countries shouldn't show Egyptian books
   // Per-year curricula (IGCSE y1–y9, American k–g12/ap) may have a shelf of their own; else the stage bucket.
-  const gradeKey = (/^(y[0-9]|g[0-9]|k$|ap$|as$|a2$|olevel$|igcse$|ias$|ia2$|pyp$|myp[0-9]|dp[0-9]|c[0-9]|f$|cp$|ce[12]$|cm[12]$|sixieme$|cinquieme$|quatrieme$|troisieme$|seconde$|premiere$|terminale$|kl[0-9]|az_|prim[1-6]$|prep[1-3]$|high)/.test(S.grade) && S.grade in dbEntry) ? S.grade : (gradeMap[S.grade] || 'high');
+  const gradeKey = (/^(uni_|y[0-9]|g[0-9]|k$|ap$|as$|a2$|olevel$|igcse$|ias$|ia2$|pyp$|myp[0-9]|dp[0-9]|c[0-9]|f$|cp$|ce[12]$|cm[12]$|sixieme$|cinquieme$|quatrieme$|troisieme$|seconde$|premiere$|terminale$|kl[0-9]|az_|prim[1-6]$|prep[1-3]$|high)/.test(S.grade) && S.grade in dbEntry) ? S.grade : (gradeMap[S.grade] || 'high');
   const books    = (gradeKey in dbEntry) ? dbEntry[gradeKey] : (dbEntry.high || []);  // declared bucket wins, even if empty
   const subj     = books.find(s => s.subj === subjName) || books.find(s => s.subj.toLowerCase() === subjName.toLowerCase());
   if (!subj) return;
@@ -28623,6 +28694,7 @@ function gradeToAPI() {
     'Grade 11-12':  { stage:'High School',     grade:'Grade 11–12' },
     'MYP':          { stage:'IB',              grade:'MYP (Years 7–11)' },
     'DP':           { stage:'IB',              grade:'IB Diploma' },
+    'uni_menofia_psy1': { stage:'جامعي', grade:'الفرقة الأولى — علم النفس — كلية الآداب — جامعة المنوفية' },
   };
   const { stage, grade } = map[S.grade] || {
     stage: CURRICULA[S.curriculum]?.grades[S.grade]?.label || S.grade || 'Secondary',
