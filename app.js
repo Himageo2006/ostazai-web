@@ -29017,6 +29017,19 @@ async function loadTextbookChapters(subj, curricLabel) {
       return;
     }
   } catch(_) {}
+  // University books: use our own lesson list for the course (no server call)
+  try {
+    if (S.curriculum === 'egypt_uni') {
+      const g = ((CURRICULA.egypt_uni || {}).grades || {})[S.grade];
+      const own = g && (g.subjects || []).find(x => x.name === subj.subj);
+      if (own && own.topics && own.topics.length) {
+        S.textbookExplainChapters = own.topics.map(t => (typeof t === 'string') ? t : (t.name || t.title || String(t)));
+        S.textbookExplainLoading = false;
+        render();
+        return;
+      }
+    }
+  } catch(_) {}
   try {
     const bookTitle = bookTitle0;
     const isEn = ['igcse','cambridge_olevel','cambridge_alevel','oxford_aqa','german_abitur','edexcel','aqa','ocr','american','ib','cbse','icse','french_bac','australian','canadian','south_africa'].includes(S.curriculum);
