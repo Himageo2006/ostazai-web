@@ -8403,8 +8403,6 @@ const CURRICULA = {
           'Part Two - Aspect and Verb Forms: Simple, continuous and perfect aspects',
           'Part Two - Aspect and Verb Forms: Irregular verbs and general tense review',
           'Part Three - Translation: Translating Arabic passages into English: method and practice'),
-      ]},
-      uni_menofia_psy2:{ label:'جامعة المنوفية — كلية الآداب — علم النفس — الفرقة الثانية', subjects:[
         mkSubj('الإحصاء الوصفي في علم النفس (246 ن ف)','📊','#3B82F6',
           'أساسيات علم الإحصاء: ما هو علم الإحصاء ولماذا يحتاجه دارس علم النفس',
           'أساسيات علم الإحصاء: دور الإحصاء في البحوث الإنسانية',
@@ -21061,7 +21059,7 @@ function visibleCurricula() {
 }
 
 function _legacyGrade(cur, g) {
-  const m = { egypt:{ high:'prim1' }, egypt_lang:{ high:'prim1' }, igcse:{ primary:'y1', middle:'y7', alevel:'as' }, american:{ primary:'g1', middle:'g6', high:'g9' }, cambridge_alevel:{ high:'as' }, cambridge_olevel:{ high:'olevel' }, oxford_aqa:{ high:'igcse' }, ib:{ primary:'pyp', middle:'myp1', high:'dp1' }, cbse:{ primary:'c1', middle:'c6', high:'c11' }, icse:{ middle:'c9', high:'c11' }, australian:{ middle:'y7', high:'y11' }, canadian:{ middle:'g6', high:'g11' }, french_bac:{ middle:'sixieme', high:'premiere' }, german_abitur:{ high:'kl11' } };
+  const m = { egypt_uni:{ uni_menofia_psy2:'uni_menofia_psy1' }, egypt:{ high:'prim1' }, egypt_lang:{ high:'prim1' }, igcse:{ primary:'y1', middle:'y7', alevel:'as' }, american:{ primary:'g1', middle:'g6', high:'g9' }, cambridge_alevel:{ high:'as' }, cambridge_olevel:{ high:'olevel' }, oxford_aqa:{ high:'igcse' }, ib:{ primary:'pyp', middle:'myp1', high:'dp1' }, cbse:{ primary:'c1', middle:'c6', high:'c11' }, icse:{ middle:'c9', high:'c11' }, australian:{ middle:'y7', high:'y11' }, canadian:{ middle:'g6', high:'g11' }, french_bac:{ middle:'sixieme', high:'premiere' }, german_abitur:{ high:'kl11' } };
   return (m[cur] && m[cur][g]) || g;
 }
 window.CURRICULA = CURRICULA;
@@ -23390,13 +23388,11 @@ const TEXTBOOK_DB = {
       { subj:'English for Academic Study (Book Seven)', icon:'🗣️', color:'#F97316', books:[
         { title:'English for Academic Study (Book Seven)', term:'اللغة الإنجليزية', badge:'🎓 جامعة المنوفية', external:true, url:'ubooks/english-academic-study-7.pdf' },
       ]},
-    ],
-    uni_menofia_psy2: [
       { subj:'الإحصاء الوصفي في علم النفس (246 ن ف)', icon:'📊', color:'#3B82F6', books:[
-        { title:'الإحصاء الوصفي في علم النفس', term:'المستوى الثاني — الجزء الأول', badge:'🎓 جامعة المنوفية', external:true, url:'ubooks/psy246-descriptive-statistics.pdf' },
+        { title:'الإحصاء الوصفي في علم النفس', term:'الفرقة الأولى — الجزء الأول', badge:'🎓 جامعة المنوفية', external:true, url:'ubooks/psy246-descriptive-statistics.pdf' },
       ]},
       { subj:'استخدام الإحصاء في علم النفس — الجزء الثاني', icon:'📈', color:'#6366F1', books:[
-        { title:'استخدام الإحصاء في علم النفس', term:'المستوى الثاني — الجزء الثاني', badge:'🎓 جامعة المنوفية', external:true, url:'ubooks/psy246-statistics-part2.pdf' },
+        { title:'استخدام الإحصاء في علم النفس', term:'الفرقة الأولى — الجزء الثاني', badge:'🎓 جامعة المنوفية', external:true, url:'ubooks/psy246-statistics-part2.pdf' },
       ]},
     ],
   },
@@ -29117,7 +29113,6 @@ function gradeToAPI() {
     'MYP':          { stage:'IB',              grade:'MYP (Years 7–11)' },
     'DP':           { stage:'IB',              grade:'IB Diploma' },
     'uni_menofia_psy1': { stage:'جامعي', grade:'الفرقة الأولى — علم النفس — كلية الآداب — جامعة المنوفية' },
-    'uni_menofia_psy2': { stage:'جامعي', grade:'الفرقة الثانية — علم النفس — كلية الآداب — جامعة المنوفية' },
   };
   const { stage, grade } = map[S.grade] || {
     stage: CURRICULA[S.curriculum]?.grades[S.grade]?.label || S.grade || 'Secondary',
